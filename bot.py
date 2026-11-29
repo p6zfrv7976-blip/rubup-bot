@@ -11,7 +11,6 @@ import time
 from urllib.parse import parse_qsl
 
 import aiosqlite
-from aiohttp import ClientTimeout
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.client.telegram import TelegramAPIServer
@@ -59,8 +58,7 @@ BOT_USERNAME = ""
 STRICT_SUB = False
 
 session = AiohttpSession(
-    api=TelegramAPIServer.from_base(OCEANGRAM_API),
-    timeout=ClientTimeout(total=8, connect=4),
+    api=TelegramAPIServer.from_base(OCEANGRAM_API)
 )
 bot = Bot(token=BOT_TOKEN, session=session)
 dp = Dispatcher(storage=MemoryStorage())
@@ -76,9 +74,6 @@ app.add_middleware(
 user_locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
 ip_requests: dict[str, list[float]] = defaultdict(list)
 last_action_ts: dict[int, float] = {}
-# Кэш подписки: /api/user дёргается часто, а get_chat_member — внешний вызов.
-sub_cache: dict[int, tuple[float, bool]] = {}
-SUB_CACHE_TTL = 300.0  # 5 минут
 
 
 def make_uid_sig(uid: int) -> str:
@@ -108,25 +103,18 @@ async def get_setting(key: str, default: str = "") -> str:
 
 
 async def check_channel_sub(user_id: int) -> bool:
-    now = time.monotonic()
-    cached = sub_cache.get(user_id)
-    if cached and now - cached[0] < SUB_CACHE_TTL:
-        return cached[1]
-
     try:
-        member = await asyncio.wait_for(
-            bot.get_chat_member(chat_id=REQUIRED_CHANNEL, user_id=user_id),
-            timeout=4.0
-        )
+        member = await bot.get_chat_member(chat_id=REQUIRED_CHANNEL, user_id=user_id)
         status = getattr(member, "status", "")
-        result = status not in ("left", "kicked")
+        if status in ("member", "administrator", "creator", "restricted"):
+            return True
+        if status in ("left", "kicked"):
+            return False
+        return True
     except Exception:
         # Если бот не админ канала или API недоступен, проверка невозможна.
         # По умолчанию пропускаем; строгий режим включается в админке.
-        result = not STRICT_SUB
-
-    sub_cache[user_id] = (now, result)
-    return result
+        return not STRICT_SUB
 
 
 class AdminStates(StatesGroup):
@@ -475,9 +463,7 @@ def extract_webapp_user(data: dict) -> dict:
                 if hmac.compare_digest(calculated_hash, received_hash):
                     user_obj = json.loads(parsed["user"])
                     auth_date = int(parsed.get("auth_date", 0) or 0)
-                    # Отсекаем только старые сессии. Будущее время у части игроков
-                    # приходит из-за кривых часов — подпись при этом валидна.
-                    if auth_date and time.time() - auth_date > INITDATA_MAX_AGE:
+                    if auth_date and abs(time.time() - auth_date) > INITDATA_MAX_AGE:
                         raise HTTPException(status_code=401, detail="Сессия устарела. Открой игру заново из бота.")
                     return user_obj
         except HTTPException:
@@ -557,12 +543,9 @@ async def send_welcome_with_app(chat_id: int, user_id: int):
     sig = make_uid_sig(user_id)
     personal_url = f"{WEBAPP_URL}?uid={user_id}&sig={sig}"
     try:
-        await asyncio.wait_for(
-            bot.set_chat_menu_button(
-                chat_id=chat_id,
-                menu_button=MenuButtonWebApp(text="RubUP", web_app=WebAppInfo(url=personal_url))
-            ),
-            timeout=4.0
+        await bot.set_chat_menu_button(
+            chat_id=chat_id,
+            menu_button=MenuButtonWebApp(text="RubUP", web_app=WebAppInfo(url=personal_url))
         )
     except Exception:
         pass
@@ -663,7 +646,6 @@ async def on_successful_payment(message: types.Message):
 @dp.callback_query(F.data == "check_sub_btn")
 async def cb_check_sub(call: types.CallbackQuery):
     user_id = call.from_user.id
-    sub_cache.pop(user_id, None)  # кнопка «Проверить подписку» всегда делает свежую проверку
     if not await check_channel_sub(user_id):
         await call.answer(f"❌ Ты ещё не подписался на {REQUIRED_CHANNEL}!", show_alert=True)
         return
@@ -1483,11 +1465,6 @@ async def cb_adm_game_history(call: types.CallbackQuery):
 
 
 def request_ip(request: Request) -> str:
-    # Amvera работает через прокси: request.client.host — IP прокси у всех игроков,
-    # поэтому лимит надо брать из X-Forwarded-For, иначе все делят один bucket.
-    fwd = request.headers.get("x-forwarded-for", "")
-    if fwd:
-        return fwd.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
 
 
@@ -1634,19 +1611,6 @@ async def serve_webapp(request: Request):
             "Expires": "0",
         },
     )
-
-
-@app.post("/api/balance")
-async def api_balance(request: Request):
-    """Лёгкий опрос для автообновления: только баланс/оборот, без 6+ запросов в БД."""
-    check_rate_limit(f"api_{request_ip(request)}", max_calls=120, window=10.0)
-    data = await request.json()
-    user_obj = extract_webapp_user(data)
-    uid = int(user_obj["id"])
-    if not await check_channel_sub(uid):
-        raise HTTPException(status_code=403, detail=f"Подпишись на {REQUIRED_CHANNEL}!")
-    u = await ensure_user(uid, user_obj.get("username", ""), user_obj.get("first_name", "Игрок"))
-    return {"balance": u["balance"], "wagered": u["wagered"]}
 
 
 @app.post("/api/user")
@@ -2234,14 +2198,7 @@ async def main():
     except Exception as e:
         print(f"[BOT USERNAME] {e}")
     try:
-        # Глобальная нижняя кнопка: работает даже у тех, кто ещё не жал /start.
-        # /start всё равно заменит её на персональную ссылку с uid/sig.
-        await asyncio.wait_for(
-            bot.set_chat_menu_button(
-                menu_button=MenuButtonWebApp(text="RubUP", web_app=WebAppInfo(url=WEBAPP_URL))
-            ),
-            timeout=5.0
-        )
+        await bot.set_chat_menu_button(menu_button=MenuButtonDefault())
     except Exception:
         pass
     config = uvicorn.Config(app, host="0.0.0.0", port=8000, log_level="info")
