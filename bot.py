@@ -1,5 +1,6 @@
 import asyncio
 from collections import defaultdict
+import gc
 import hashlib
 import hmac
 import json
@@ -150,6 +151,7 @@ async def init_db():
     async with aiosqlite.connect(DB_PATH) as db:
         await db.execute("PRAGMA journal_mode=WAL")
         await db.execute("PRAGMA synchronous=NORMAL")
+        await db.execute("PRAGMA cache_size=-2000")
         await db.execute("""
             CREATE TABLE IF NOT EXISTS users_gram (
                 user_id INTEGER PRIMARY KEY,
@@ -1300,4 +1302,69 @@ async def cb_adm_game_history(call: types.CallbackQuery):
 
     nav_row = []
     if page > 1:
-        nav_row.append(InlineKeyboardButton(text="⬅️ Назад", callback_data=f"adm_game_history_{page - 1
+        nav_row.append(InlineKeyboardButton(text="⬅️ Назад", callback_data=f"adm_game_history_{page - 1}"))
+    nav_row.append(InlineKeyboardButton(text=f"📄 {page}/{total_pages}", callback_data=f"adm_game_history_{page}"))
+    if page < total_pages:
+        nav_row.append(InlineKeyboardButton(text="Вперёд ➡️", callback_data=f"adm_game_history_{page + 1}"))
+
+    kb_rows = [
+        nav_row,
+        [InlineKeyboardButton(text="🔄 Обновить", callback_data=f"adm_game_history_{page}")],
+        [InlineKeyboardButton(text="🔙 В меню админки", callback_data="adm_back")]
+    ]
+    await call.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_rows), parse_mode="HTML")
+
+
+@app.get("/", response_class=HTMLResponse)
+@app.get("/rubup", response_class=HTMLResponse)
+async def serve_webapp(request: Request):
+    client_ip = request.client.host if request.client else "unknown"
+    check_rate_limit(f"web_{client_ip}", max_calls=80, window=10.0)
+    with open("index.html", "r", encoding="utf-8") as f:
+        content = f.read()
+    return HTMLResponse(
+        content=content,
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )
+
+
+@app.post("/api/user")
+async def api_user(request: Request):
+    data = await request.json()
+    user_obj = extract_webapp_user(data)
+    uid = int(user_obj["id"])
+
+    if not await check_channel_sub(uid):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Подпишись на канал {REQUIRED_CHANNEL}, чтобы играть в RubUP!"
+        )
+
+    u = await ensure_user(uid, user_obj.get("username", ""), user_obj.get("first_name", "Игрок"))
+    now = int(time.time())
+    can_claim_daily = (now - u["last_daily"]) >= 86400
+    next_daily_in = max(0, 86400 - (now - u["last_daily"])) if not can_claim_daily else 0
+    streak_idx = u["daily_streak"] % len(DAILY_REWARDS)
+
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute("SELECT id, currency, amount, tx_details, status FROM withdrawals WHERE user_id = ? ORDER BY id DESC LIMIT 10", (uid,)) as cur:
+            my_wds = [{"id": r[0], "currency": r[1], "amount": r[2], "tx": r[3], "status": r[4]} for r in await cur.fetchall()]
+        async with db.execute("SELECT game, bet, mult, win FROM game_history WHERE user_id = ? ORDER BY id DESC LIMIT 15", (uid,)) as cur:
+            my_games = [{"game": r[0], "bet": r[1], "mult": r[2], "win": r[3]} for r in await cur.fetchall()]
+        async with db.execute("SELECT COUNT(*) FROM users_gram WHERE referrer_id = ?", (uid,)) as cur:
+            ref_count = (await cur.fetchone())[0]
+        async with db.execute("""
+            SELECT user_id, username, first_name, wagered
+            FROM users_gram
+            WHERE wagered > 0
+            ORDER BY wagered DESC LIMIT 10
+        """) as cur:
+            top_rows = await cur.fetchall()
+        async with db.execute("""
+            SELECT g.user_id, u.username, u.first_name, g.game, g.mult, g.win
+            FROM game_history g
+            LEFT JOIN users_gram u ON u.user_id = g.user_id
