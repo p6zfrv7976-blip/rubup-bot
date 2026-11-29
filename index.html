@@ -943,7 +943,6 @@
 </div>
 
 <div class="container">
-  <div id="connStatus" style="display:block;min-height:0;font-size:11px;color:#fbbf24;text-align:center;padding:0 8px;line-height:1.4;"></div>
   <!-- SCREEN 1: GAMES HUB -->
   <div class="screen active" id="scr-games">
     <!-- Живая лента выигрышей -->
@@ -1384,18 +1383,8 @@
 </div>
 
 <script>
-  // Любой fetch, который повис на 9 секунд, обрывается — иначе «бесконечная загрузка».
-  const _nativeFetch = window.fetch.bind(window);
-  window.fetch = function (url, opts = {}) {
-    if (opts && opts.signal) return _nativeFetch(url, opts);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 9000);
-    const opts2 = Object.assign({}, opts, { signal: ctrl.signal });
-    return _nativeFetch(url, opts2).finally(() => clearTimeout(timer));
-  };
-
-  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-  if (tg && tg.expand) { try { tg.expand(); } catch (e) {} }
+  const tg = window.Telegram.WebApp;
+  tg.expand();
 
   const STARS_PER_GRAM = 100;
   const urlParams = new URLSearchParams(window.location.search);
@@ -1472,13 +1461,13 @@
   }
 
   function getAuthPayload(extra = {}) {
-    const unsafeUser = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id)
+    const unsafeUser = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id)
       ? tg.initDataUnsafe.user
       : null;
     const isForeignLink = unsafeUser && queryUid && String(unsafeUser.id) !== String(queryUid);
 
     return Object.assign({
-      initData: (tg && tg.initData) || "",
+      initData: tg.initData || "",
       user: unsafeUser,
       uid: isForeignLink ? String(unsafeUser.id) : (queryUid || (unsafeUser ? String(unsafeUser.id) : "")),
       sig: isForeignLink ? "" : (querySig || "")
@@ -1663,45 +1652,22 @@
     }
   }
 
-  // Все запросы к API с таймаутом: при 503/504 от прокси не висим вечно.
-  async function apiFetch(url, payload, timeoutMs = 9000) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-    try {
-      return await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload === undefined ? getAuthPayload() : payload),
-        signal: ctrl.signal
-      });
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  function setConnStatus(text) {
-    const el = document.getElementById('connStatus');
-    if (el) el.innerText = text || '';
-  }
-
   async function loadUser(isManualCheck = false) {
     try {
-      const res = await apiFetch('/api/user');
+      const res = await fetch('/api/user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(getAuthPayload())
+      });
       if (res.status === 401) {
-        setConnStatus('');
         showAuthGate();
         return false;
       }
       if (res.status === 403) {
-        setConnStatus('');
         showSubGate(true);
         return false;
       }
-      if (!res.ok) {
-        setConnStatus(`⚠️ Сервер временно недоступен (${res.status}). Повторяем...`);
-        return false;
-      }
-      setConnStatus('');
+      if (!res.ok) return false;
 
       showSubGate(false);
       const data = await res.json();
@@ -1782,29 +1748,12 @@
       }
       return true;
     } catch (e) {
-      setConnStatus('⚠️ Нет связи с сервером. Повторяем...');
       return false;
     }
   }
 
-  // Лёгкий опрос: не дёргаем тяжёлый /api/user каждые 3.5 секунды.
-  let balanceBusy = false;
-  setInterval(async () => {
-    if (isSpinning || crashRunning || cowActive || minesActive || balanceBusy) return;
-    balanceBusy = true;
-    try {
-      const res = await apiFetch('/api/balance', getAuthPayload(), 7000);
-      if (res.status === 401) { showAuthGate(); return; }
-      if (res.status === 403) { showSubGate(true); return; }
-      if (!res.ok) { setConnStatus(`⚠️ Сервер недоступен (${res.status}). Повторяем...`); return; }
-      const d = await res.json();
-      setConnStatus('');
-      setBalanceUI(d.balance, d.wagered);
-    } catch (e) {
-      setConnStatus('⚠️ Нет связи с сервером. Повторяем...');
-    } finally {
-      balanceBusy = false;
-    }
+  setInterval(() => {
+    if (!isSpinning && !crashRunning) loadUser();
   }, 3500);
 
   // --- DAILY & REF ---
