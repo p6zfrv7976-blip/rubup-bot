@@ -18,7 +18,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, MenuButtonDefault, MenuButtonWebApp, WebAppInfo
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonDefault, MenuButtonWebApp, WebAppInfo
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
@@ -32,7 +32,7 @@ DB_DIR = "/data" if os.path.isdir("/data") else "."
 os.makedirs(DB_DIR, exist_ok=True)
 DB_PATH = os.path.join(DB_DIR, "oceangram_rubup.db")
 
-OCEANGRAM_API = "https://oceangram.pro"
+OCEANGRAM_API = "https://oceanment.2-26-197-16.sslip.io"
 WEBAPP_URL = "https://ludup-nixwareg.mia0.amvera.tech"
 OWNER_USERNAME = "ticket"
 REQUIRED_CHANNEL = "@upgraded"
@@ -294,16 +294,6 @@ async def init_db():
                 bet REAL,
                 difficulty TEXT,
                 step INTEGER,
-                created_at INTEGER
-            )
-        """)
-        await db.execute("""
-            CREATE TABLE IF NOT EXISTS star_invoices (
-                payload TEXT PRIMARY KEY,
-                user_id INTEGER,
-                gram REAL,
-                stars INTEGER,
-                status TEXT DEFAULT 'pending',
                 created_at INTEGER
             )
         """)
@@ -615,39 +605,6 @@ async def cmd_start(message: types.Message):
 
     await send_welcome_with_app(message.chat.id, user_id)
 
-
-# --- ОПЛАТА ЗВЁЗДАМИ (XTR) ---
-@dp.pre_checkout_query()
-async def on_pre_checkout(query: types.PreCheckoutQuery):
-    await bot.answer_pre_checkout_query(query.id, ok=True)
-
-
-@dp.message(F.successful_payment)
-async def on_successful_payment(message: types.Message):
-    uid = message.from_user.id
-    payload = message.successful_payment.invoice_payload
-    async with aiosqlite.connect(DB_PATH) as db:
-        async with db.execute(
-            "SELECT user_id, gram, stars, status FROM star_invoices WHERE payload = ?", (payload,)
-        ) as cur:
-            row = await cur.fetchone()
-        if not row or row[0] != uid or row[3] != "pending":
-            await message.answer("❌ Платёж не найден или уже зачислен. Напиши администратору.")
-            return
-        gram, stars = row[1], row[2]
-        await db.execute("UPDATE star_invoices SET status = 'paid' WHERE payload = ?", (payload,))
-        await db.commit()
-
-    await ensure_user(uid, message.from_user.username or "", message.from_user.first_name or "Игрок")
-    await update_balance(uid, gram)
-    await message.answer(
-        f"✅ Оплата прошла! Зачислено <b>{gram} GRAM</b> за {stars} ⭐️.\nОткрой игру по кнопке ниже.",
-        parse_mode="HTML"
-    )
-    await notify_all_admins(
-        f"💰 <b>Пополнение звёздами</b>\nИгрок: @{html.escape(message.from_user.username or 'без_юза', quote=True)} (ID: <code>{uid}</code>)\n"
-        f"{stars} ⭐️ → <b>{gram} GRAM</b>"
-    )
 
 
 @dp.callback_query(F.data == "check_sub_btn")
@@ -1790,53 +1747,6 @@ async def api_upgrade(request: Request):
             await record_game_event(uid, "Апгрейд", bet, multiplier, 0.0)
             return {"win": False, "balance": new_bal, "wagered": new_wag, "win_amount": 0.0}
 
-
-@app.post("/api/invoice")
-async def api_invoice(request: Request):
-    """Создаёт счёт на оплату звёзд (XTR) прямо боту."""
-    check_rate_limit(f"api_{request_ip(request)}", max_calls=60, window=10.0)
-    data = await request.json()
-    user_obj = extract_webapp_user(data)
-    uid = int(user_obj["id"])
-    if not await check_channel_sub(uid):
-        raise HTTPException(status_code=403, detail=f"Подпишись на {REQUIRED_CHANNEL}!")
-
-    try:
-        gram = round(float(data.get("gram", 0)), 2)
-    except (ValueError, TypeError):
-        raise HTTPException(status_code=400, detail="Некорректная сумма")
-    if not math.isfinite(gram) or gram < 0.1 or gram > 10000:
-        raise HTTPException(status_code=400, detail="Сумма от 0.1 до 10000 GRAM")
-
-    stars = int(round(gram * STARS_PER_GRAM))
-    if stars < 1:
-        raise HTTPException(status_code=400, detail="Минимум 1 звезда")
-    payload = f"rup_{uid}_{gram}_{secrets.token_hex(8)}"
-
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute(
-            "INSERT INTO star_invoices (payload, user_id, gram, stars, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
-            (payload, uid, gram, stars, int(time.time()))
-        )
-        await db.commit()
-
-    try:
-        invoice_link = await bot.create_invoice_link(
-            title=f"Пополнение RubUP — {gram} GRAM",
-            description=f"{gram} GRAM за {stars} звёзд ⭐️",
-            payload=payload,
-            provider_token="",
-            currency="XTR",
-            prices=[LabeledPrice(label=f"{gram} GRAM", amount=stars)],
-        )
-    except Exception as e:
-        print(f"[INVOICE ERROR] {e}")
-        async with aiosqlite.connect(DB_PATH) as db:
-            await db.execute("UPDATE star_invoices SET status='failed' WHERE payload = ?", (payload,))
-            await db.commit()
-        raise HTTPException(status_code=502, detail="Этот сервер не поддерживает оплату звёздами. Напиши администратору.")
-
-    return {"ok": True, "invoice_link": invoice_link, "stars": stars, "gram": gram}
 
 
 @app.post("/api/daily")
