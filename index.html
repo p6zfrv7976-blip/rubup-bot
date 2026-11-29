@@ -691,6 +691,72 @@
   }
   .m-reset-btn:active { transform: scale(0.98); }
 
+  /* --- КОРОВКА --- */
+  .gc-cow { background: linear-gradient(155deg, #15803d 0%, #052e16 100%); }
+  .cow-stage {
+    position: relative;
+    height: 205px;
+    border-radius: 22px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    background: linear-gradient(180deg, #1b2b4d 0%, #101827 55%, #0b1220 100%);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+  }
+  .cow-sky {
+    position: absolute; inset: 0 0 42% 0;
+    background: radial-gradient(circle at 78% 20%, rgba(250, 204, 21, 0.18), transparent 42%);
+  }
+  .cow-road {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 42%;
+    background: linear-gradient(180deg, #263244, #111827);
+    border-top: 2px solid rgba(148, 163, 184, 0.35);
+  }
+  .cow-road::after {
+    content: '';
+    position: absolute; left: 0; right: 0; top: 48%;
+    height: 3px;
+    background: repeating-linear-gradient(90deg, #facc15 0 26px, transparent 26px 52px);
+    animation: cowRoad 0.9s linear infinite;
+    opacity: 0.75;
+  }
+  @keyframes cowRoad { from { background-position-x: 0; } to { background-position-x: -52px; } }
+  .cow-sprite {
+    position: absolute; left: 14%; bottom: 20px; width: 96px;
+    filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.45));
+    transition: transform 0.22s ease;
+    z-index: 3;
+  }
+  .cow-car {
+    position: absolute; right: -120px; bottom: 22px; width: 104px;
+    filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.5));
+    z-index: 2;
+  }
+  .cow-car.hit { animation: cowHit 0.55s ease-in forwards; }
+  @keyframes cowHit {
+    0% { right: -120px; }
+    70% { right: 18%; }
+    100% { right: 14%; }
+  }
+  .cow-badge {
+    position: absolute; top: 12px; left: 12px;
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    color: #6ee7b7; padding: 5px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 800; z-index: 4;
+  }
+  .cow-step-badge {
+    position: absolute; top: 12px; right: 12px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    color: #7dd3fc; padding: 5px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 800; z-index: 4;
+  }
+  .cow-info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .cow-stat { background: var(--bg-card); border: 1px solid var(--border-soft); border-radius: 14px; padding: 10px 6px; text-align: center; }
+  .cow-stat small { display: block; font-size: 10px; color: #94a3b8; margin-bottom: 2px; }
+  .cow-stat b { font-size: 16px; color: #fff; }
+  .cow-hint { font-size: 11px; color: #94a3b8; text-align: center; margin: 8px 0 12px; line-height: 1.45; }
+
   /* Top & Bonuses Screen */
   .daily-card {
     background: linear-gradient(145deg, #251e4a, #17162b);
@@ -877,6 +943,7 @@
 </div>
 
 <div class="container">
+  <div id="connStatus" style="display:block;min-height:0;font-size:11px;color:#fbbf24;text-align:center;padding:0 8px;line-height:1.4;"></div>
   <!-- SCREEN 1: GAMES HUB -->
   <div class="screen active" id="scr-games">
     <!-- Живая лента выигрышей -->
@@ -897,7 +964,7 @@
       <div class="hb-btn">Забрать →</div>
     </div>
 
-    <div class="sec-title">Игровые режимы <span>3 игры</span></div>
+    <div class="sec-title">Игровые режимы <span>4 игры</span></div>
     <div class="games-grid">
       <div class="game-card gc-upgrade" onclick="switchTab('upgrade')">
         <div class="gc-top-badge">до ×20</div>
@@ -929,6 +996,17 @@
         <div class="gc-bottom">
           <div class="gc-name">Бомбы</div>
           <div class="gc-sub">Собирай алмазы</div>
+        </div>
+      </div>
+
+      <div class="game-card gc-cow" onclick="switchTab('cow')">
+        <div class="gc-top-badge" style="color:#6ee7b7;">НОВОЕ</div>
+        <div class="gc-art">
+          <svg viewBox="0 0 64 64"><ellipse cx="30" cy="40" rx="22" ry="13" fill="#fff"/><circle cx="50" cy="32" r="11" fill="#fff"/><path d="M44 22 L40 14 L50 20" fill="#fff"/><circle cx="54" cy="30" r="1.8" fill="#111"/><text x="29" y="42" font-size="8" font-weight="900" fill="#111" text-anchor="middle">РУБ АП</text><path d="M18 52v6M38 52v6" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>
+        </div>
+        <div class="gc-bottom">
+          <div class="gc-name">Коровка</div>
+          <div class="gc-sub">Уходи от машины</div>
         </div>
       </div>
 
@@ -1093,6 +1171,69 @@
     <button class="btn-action-main" id="minesBtn" onclick="handleMinesBtn()">Начать игру</button>
   </div>
 
+  <!-- SCREEN: COW -->
+  <div class="screen" id="scr-cow">
+    <div class="game-top">
+      <button class="btn-back" onclick="switchTab('games')">← Назад</button>
+      <div style="font-size:18px; font-weight:900;">🐄 Коровка</div>
+      <div style="width:64px;"></div>
+    </div>
+
+    <div class="cow-stage" id="cowStage">
+      <div class="cow-sky"></div>
+      <div class="cow-road"></div>
+      <div class="cow-badge" id="cowDiffBadge">Лёгкая</div>
+      <div class="cow-step-badge" id="cowStepBadge">Шаг 0/12</div>
+
+      <div class="cow-sprite" id="cowSprite">
+        <svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg">
+          <ellipse cx="52" cy="50" rx="38" ry="20" fill="#ffffff" stroke="#d1d5db" stroke-width="2"/>
+          <circle cx="92" cy="38" r="17" fill="#ffffff" stroke="#d1d5db" stroke-width="2"/>
+          <path d="M84 24 L79 14 L92 20 Z" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+          <path d="M100 24 L106 14 L94 20 Z" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+          <circle cx="98" cy="36" r="2" fill="#111827"/>
+          <ellipse cx="105" cy="45" rx="7" ry="5" fill="#fda4af"/>
+          <circle cx="103" cy="44" r="1.3" fill="#9f1239"/><circle cx="108" cy="44" r="1.3" fill="#9f1239"/>
+          <text x="52" y="54" font-size="13" font-weight="900" fill="#111827" text-anchor="middle">РУБ АП</text>
+          <path d="M26 68v8M44 68v8M64 68v8M78 66v8" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
+          <path d="M14 46 Q5 40 12 32" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+        </svg>
+      </div>
+
+      <div class="cow-car" id="cowCar">
+        <svg viewBox="0 0 140 70" xmlns="http://www.w3.org/2000/svg">
+          <path d="M18 46 L30 26 Q34 20 44 20 H100 Q110 20 118 30 L128 46 Z" fill="#f43f5e"/>
+          <rect x="12" y="42" width="120" height="16" rx="6" fill="#be123c"/>
+          <rect x="42" y="24" width="26" height="16" rx="3" fill="#7dd3fc"/>
+          <rect x="74" y="24" width="26" height="16" rx="3" fill="#7dd3fc"/>
+          <circle cx="40" cy="58" r="9" fill="#0f172a"/><circle cx="104" cy="58" r="9" fill="#0f172a"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="cow-info">
+      <div class="cow-stat"><small>Множитель</small><b id="cowMult">1.00x</b></div>
+      <div class="cow-stat"><small>Следующий</small><b id="cowNext" style="color:#7dd3fc;">1.12x</b></div>
+      <div class="cow-stat"><small>Выигрыш</small><b id="cowWin" style="color:#10b981;">0.00 TON</b></div>
+    </div>
+
+    <div class="mult-bar" style="grid-template-columns: repeat(4, 1fr);">
+      <button class="m-chip active" onclick="setCowDiff('easy', this)">Лёгкая</button>
+      <button class="m-chip" onclick="setCowDiff('medium', this)">Средняя</button>
+      <button class="m-chip" onclick="setCowDiff('hard', this)">Тяжёлая</button>
+      <button class="m-chip" onclick="setCowDiff('hardcore', this)">Хардкор</button>
+    </div>
+
+    <div class="bet-box">
+      <span><span class="ton-badge" style="width:17px;height:17px;"><svg width="11" height="11" style="color:#fff;"><use href="#ton-icon"/></svg></span> Ставка в TON</span>
+      <input type="number" id="cowBetInp" class="bet-inp" value="1" step="0.1" min="0.05" placeholder="Введи сумму" oninput="updateCowUI()">
+    </div>
+
+    <button class="btn-action-main" id="cowBtn" onclick="handleCowBtn()">Начать игру</button>
+    <button class="m-reset-btn" id="cowCashBtn" onclick="cashoutCow()" style="display:none;">💰 Забрать выигрыш</button>
+    <div class="cow-hint">Нажимай «Вперёд» — корова идёт дальше и множитель растёт. Если не повезёт, машина собьёт её и ставка проиграет. Скинов, подарков и авто нет.</div>
+  </div>
+
   <!-- SCREEN 6: BONUSES & TOP -->
   <div class="screen" id="scr-bonuses">
     <div class="daily-card">
@@ -1193,11 +1334,25 @@
     </div>
     <input type="number" id="customGramDepInp" class="wd-field" value="40" step="0.1" min="0.1" placeholder="Своя сумма в GRAM" oninput="updateTopupInstruction()">
     <div class="transfer-box">
-      <b id="transferHeadline">Передайте @ticket 40 GRAM или 4 000 звёзд ⭐️</b>
-      <span>После передачи напишите в личку для моментального зачисления на баланс</span>
+      <b id="transferHeadline">К оплате: 4 000 звёзд ⭐️</b>
+      <span id="transferSub">Получишь 40 GRAM на баланс — зачислится автоматически</span>
     </div>
-    <a id="topupTgLink" href="https://t.me/ticket" target="_blank" class="btn-tg-link">Перейти к @ticket</a>
+    <button id="btnBuyStars" class="btn-action-main" onclick="buyStars()">💳 Оплатить 4 000 звёзд</button>
     <button class="btn-close" onclick="closeModal('topupModal')">Закрыть</button>
+  </div>
+</div>
+
+<!-- Modal: подтверждение оплаты звёздами -->
+<div class="modal" id="payConfirmModal">
+  <div class="modal-sheet">
+    <div class="m-title">Подтверждение оплаты</div>
+    <div class="m-sub">Транзакция Telegram Stars</div>
+    <div class="transfer-box" style="text-align:center;">
+      <b id="payConfirmText" style="font-size:18px;">Оплатить 4 000 звёзд ⭐️?</b>
+      <span id="payConfirmSub">Получение: 40 GRAM на баланс</span>
+    </div>
+    <button class="btn-action-main" id="btnConfirmPay" onclick="confirmPayStars()">Оплатить 4 000 звёзд</button>
+    <button class="btn-close" onclick="closeModal('payConfirmModal')">Отмена</button>
   </div>
 </div>
 
@@ -1229,8 +1384,18 @@
 </div>
 
 <script>
-  const tg = window.Telegram.WebApp;
-  tg.expand();
+  // Любой fetch, который повис на 9 секунд, обрывается — иначе «бесконечная загрузка».
+  const _nativeFetch = window.fetch.bind(window);
+  window.fetch = function (url, opts = {}) {
+    if (opts && opts.signal) return _nativeFetch(url, opts);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 9000);
+    const opts2 = Object.assign({}, opts, { signal: ctrl.signal });
+    return _nativeFetch(url, opts2).finally(() => clearTimeout(timer));
+  };
+
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if (tg && tg.expand) { try { tg.expand(); } catch (e) {} }
 
   const STARS_PER_GRAM = 100;
   const urlParams = new URLSearchParams(window.location.search);
@@ -1307,13 +1472,13 @@
   }
 
   function getAuthPayload(extra = {}) {
-    const unsafeUser = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id)
+    const unsafeUser = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id)
       ? tg.initDataUnsafe.user
       : null;
     const isForeignLink = unsafeUser && queryUid && String(unsafeUser.id) !== String(queryUid);
 
     return Object.assign({
-      initData: tg.initData || "",
+      initData: (tg && tg.initData) || "",
       user: unsafeUser,
       uid: isForeignLink ? String(unsafeUser.id) : (queryUid || (unsafeUser ? String(unsafeUser.id) : "")),
       sig: isForeignLink ? "" : (querySig || "")
@@ -1338,6 +1503,19 @@
 
   let minesBombs = 3;
   let minesActive = false;
+
+  const COW_CFG = {
+    easy:     { label: 'Лёгкая',   step: 1.12, max: 12 },
+    medium:   { label: 'Средняя',  step: 1.16, max: 10 },
+    hard:     { label: 'Тяжёлая',  step: 1.22, max: 8  },
+    hardcore: { label: 'Хардкор',  step: 1.30, max: 6  }
+  };
+  let cowDiff = 'easy';
+  let cowActive = false;
+  let cowBusy = false;
+  let cowStep = 0;
+  let cowMult = 1.0;
+  let cowNext = 1.12;
 
   function formatNum(n) {
     return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
@@ -1414,6 +1592,7 @@
     const navEl = document.getElementById('nav-' + tab);
     if (navEl) navEl.classList.add('active');
     if (tab === 'crash') drawCrashScene(1.0, false);
+    if (tab === 'cow') updateCowUI();
     loadUser();
   }
 
@@ -1484,22 +1663,45 @@
     }
   }
 
-  async function loadUser(isManualCheck = false) {
+  // Все запросы к API с таймаутом: при 503/504 от прокси не висим вечно.
+  async function apiFetch(url, payload, timeoutMs = 9000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const res = await fetch('/api/user', {
+      return await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(getAuthPayload())
+        body: JSON.stringify(payload === undefined ? getAuthPayload() : payload),
+        signal: ctrl.signal
       });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function setConnStatus(text) {
+    const el = document.getElementById('connStatus');
+    if (el) el.innerText = text || '';
+  }
+
+  async function loadUser(isManualCheck = false) {
+    try {
+      const res = await apiFetch('/api/user');
       if (res.status === 401) {
+        setConnStatus('');
         showAuthGate();
         return false;
       }
       if (res.status === 403) {
+        setConnStatus('');
         showSubGate(true);
         return false;
       }
-      if (!res.ok) return false;
+      if (!res.ok) {
+        setConnStatus(`⚠️ Сервер временно недоступен (${res.status}). Повторяем...`);
+        return false;
+      }
+      setConnStatus('');
 
       showSubGate(false);
       const data = await res.json();
@@ -1580,12 +1782,29 @@
       }
       return true;
     } catch (e) {
+      setConnStatus('⚠️ Нет связи с сервером. Повторяем...');
       return false;
     }
   }
 
-  setInterval(() => {
-    if (!isSpinning && !crashRunning) loadUser();
+  // Лёгкий опрос: не дёргаем тяжёлый /api/user каждые 3.5 секунды.
+  let balanceBusy = false;
+  setInterval(async () => {
+    if (isSpinning || crashRunning || cowActive || minesActive || balanceBusy) return;
+    balanceBusy = true;
+    try {
+      const res = await apiFetch('/api/balance', getAuthPayload(), 7000);
+      if (res.status === 401) { showAuthGate(); return; }
+      if (res.status === 403) { showSubGate(true); return; }
+      if (!res.ok) { setConnStatus(`⚠️ Сервер недоступен (${res.status}). Повторяем...`); return; }
+      const d = await res.json();
+      setConnStatus('');
+      setBalanceUI(d.balance, d.wagered);
+    } catch (e) {
+      setConnStatus('⚠️ Нет связи с сервером. Повторяем...');
+    } finally {
+      balanceBusy = false;
+    }
   }, 3500);
 
   // --- DAILY & REF ---
@@ -2114,6 +2333,157 @@
     }
   }
 
+  // --- КОРОВКА ---
+  function updateCowUI() {
+    const cfg = COW_CFG[cowDiff];
+    const bet = parseFloat(document.getElementById('cowBetInp').value) || 0;
+    document.getElementById('cowDiffBadge').innerText = cfg.label;
+    document.getElementById('cowStepBadge').innerText = `Шаг ${cowStep}/${cfg.max}`;
+    document.getElementById('cowMult').innerText = cowMult.toFixed(2) + 'x';
+    document.getElementById('cowNext').innerText = cowNext.toFixed(2) + 'x';
+    document.getElementById('cowWin').innerText = (cowActive ? bet * cowMult : 0).toFixed(2) + ' TON';
+    document.getElementById('cowSprite').style.transform = `translateX(${cowStep * 15}px)`;
+  }
+
+  function setCowDiff(d, btn) {
+    if (cowActive) return notifyUser('Сначала заверши текущую игру');
+    haptic('light');
+    cowDiff = d;
+    cowStep = 0;
+    cowMult = 1.0;
+    cowNext = COW_CFG[d].step;
+    document.querySelectorAll('#scr-cow .m-chip').forEach(x => x.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    updateCowUI();
+  }
+
+  function resetCowUI() {
+    cowActive = false;
+    cowStep = 0;
+    cowMult = 1.0;
+    cowNext = COW_CFG[cowDiff].step;
+    const car = document.getElementById('cowCar');
+    car.classList.remove('hit');
+    car.style.right = '-120px';
+    document.getElementById('cowBtn').innerText = 'Начать игру';
+    document.getElementById('cowBtn').disabled = false;
+    document.getElementById('cowCashBtn').style.display = 'none';
+    updateCowUI();
+  }
+
+  async function startCow() {
+    const bet = parseFloat(document.getElementById('cowBetInp').value);
+    if (!bet || bet < 0.05) return notifyUser('Минимальная ставка 0.05 TON');
+    const btn = document.getElementById('cowBtn');
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/cow/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(getAuthPayload({ bet: bet, difficulty: cowDiff, force: true }))
+      });
+      if (res.status === 401) { showAuthGate(); return; }
+      if (res.status === 403) { showSubGate(true); return; }
+      const data = await res.json();
+      if (!res.ok) return notifyUser(data.detail || 'Ошибка');
+
+      cowActive = true;
+      cowStep = 0;
+      cowMult = 1.0;
+      cowNext = data.next_mult;
+      setBalanceUI(data.balance, data.wagered);
+      btn.innerText = 'Вперёд →';
+      document.getElementById('cowCashBtn').style.display = 'none';
+      haptic('medium');
+      playUiTone(560, 'sine', 0.06, 0.04);
+      updateCowUI();
+    } catch (e) {
+      notifyUser('Ошибка сети');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function stepCow() {
+    const btn = document.getElementById('cowBtn');
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/cow/step', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(getAuthPayload())
+      });
+      const data = await res.json();
+      if (!res.ok) return notifyUser(data.detail || 'Ошибка');
+
+      if (data.crash) {
+        const car = document.getElementById('cowCar');
+        car.classList.remove('hit');
+        void car.offsetWidth;
+        car.classList.add('hit');
+        haptic('heavy');
+        playUiTone(150, 'sawtooth', 0.3, 0.08);
+        setBalanceUI(data.balance, data.wagered);
+        notifyUser('🚗 Машина сбила коровку! Ставка проиграна.');
+        cowBusy = true;
+        setTimeout(() => { cowBusy = false; resetCowUI(); loadUser(); }, 700);
+        return;
+      }
+
+      cowStep = data.step;
+      cowMult = data.mult;
+      cowNext = data.next_mult || data.mult;
+      haptic('light');
+      playUiTone(680, 'sine', 0.06, 0.05);
+
+      if (data.finished) {
+        setBalanceUI(data.balance, data.wagered);
+        spawnConfetti();
+        notifyUser(`🏁 Финиш! +${data.win_amount.toFixed(2)} TON`);
+        cowBusy = true;
+        setTimeout(() => { cowBusy = false; resetCowUI(); }, 500);
+      } else {
+        if (data.balance !== null && data.balance !== undefined) setBalanceUI(data.balance, data.wagered);
+        document.getElementById('cowCashBtn').style.display = 'block';
+        updateCowUI();
+      }
+    } catch (e) {
+      notifyUser('Ошибка сети');
+    } finally {
+      btn.disabled = cowBusy;
+    }
+  }
+
+  function handleCowBtn() {
+    if (cowBusy) return;
+    if (cowActive) stepCow(); else startCow();
+  }
+
+  async function cashoutCow() {
+    const btn = document.getElementById('cowCashBtn');
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/cow/cashout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(getAuthPayload())
+      });
+      const data = await res.json();
+      if (!res.ok) return notifyUser(data.detail || 'Ошибка');
+      setBalanceUI(data.balance, data.wagered);
+      haptic('heavy');
+      playUiTone(780, 'sine', 0.25, 0.08);
+      spawnConfetti();
+      notifyUser(`💰 Забрано: +${data.win_amount.toFixed(2)} TON`);
+      resetCowUI();
+      loadUser();
+    } catch (e) {
+      notifyUser('Ошибка сети');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   // --- TOPUP & WITHDRAW & PROMO ---
   function openTopup() {
     haptic('light');
@@ -2137,12 +2507,64 @@
     updateTopupInstruction();
   }
 
+  let pendingPayGram = 0;
+
   function updateTopupInstruction() {
     const gram = parseFloat(document.getElementById('customGramDepInp').value) || 40;
     const stars = Math.round(gram * STARS_PER_GRAM);
-    document.getElementById('transferHeadline').innerText = `Передайте @${adminUsername} ${gram} GRAM или ${formatNum(stars)} звёзд ⭐️`;
-    const msg = encodeURIComponent(`Привет! Хочу пополнить баланс RubUP на ${gram} GRAM (${stars} звёзд).`);
-    document.getElementById('topupTgLink').href = `https://t.me/${adminUsername}?text=${msg}`;
+    document.getElementById('transferHeadline').innerText = `К оплате: ${formatNum(stars)} звёзд ⭐️`;
+    document.getElementById('transferSub').innerText = `Получишь ${gram} GRAM на баланс — зачислится автоматически`;
+    document.getElementById('btnBuyStars').innerText = `💳 Оплатить ${formatNum(stars)} звёзд`;
+  }
+
+  function buyStars() {
+    const gram = parseFloat(document.getElementById('customGramDepInp').value);
+    if (!gram || gram < 0.1) return notifyUser('Минимальное пополнение 0.1 GRAM');
+    pendingPayGram = gram;
+    const stars = Math.round(gram * STARS_PER_GRAM);
+    document.getElementById('payConfirmText').innerText = `Оплатить ${formatNum(stars)} звёзд ⭐️?`;
+    document.getElementById('payConfirmSub').innerText = `Получение: ${gram} GRAM на баланс`;
+    document.getElementById('btnConfirmPay').innerText = `Оплатить ${formatNum(stars)} звёзд`;
+    haptic('light');
+    document.getElementById('payConfirmModal').style.display = 'flex';
+  }
+
+  async function confirmPayStars() {
+    const gram = pendingPayGram;
+    if (!gram || gram < 0.1) return;
+    const btn = document.getElementById('btnConfirmPay');
+    btn.disabled = true;
+    closeModal('payConfirmModal');
+    try {
+      const res = await fetch('/api/invoice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(getAuthPayload({ gram: gram }))
+      });
+      if (res.status === 401) { showAuthGate(); return; }
+      if (res.status === 403) { showSubGate(true); return; }
+      const data = await res.json();
+      if (!res.ok) return notifyUser(data.detail || 'Ошибка');
+
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg && tg.openInvoice) {
+        tg.openInvoice(data.invoice_link, status => {
+          if (status === 'paid') {
+            notifyUser('✅ Оплачено! Баланс пополняется...');
+            closeModal('topupModal');
+            setTimeout(loadUser, 1500);
+          } else {
+            notifyUser('Платёж не завершён');
+          }
+        });
+      } else {
+        window.open(data.invoice_link, '_blank');
+      }
+    } catch (e) {
+      notifyUser('Ошибка сети');
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   function setWdCurr(curr) {
@@ -2219,6 +2641,7 @@
 
   recalc();
   drawCrashScene(1.0, false);
+  updateCowUI();
   updateTopupInstruction();
   loadUser();
 </script>
