@@ -2492,11 +2492,13 @@
       });
       if (res.status === 401) { showAuthGate(); return; }
       if (res.status === 403) { showSubGate(true); return; }
-      const data = await res.json();
-      if (!res.ok) return notifyUser(data.detail || 'Ошибка');
+      const raw = await res.text();
+      let data = {};
+      try { data = JSON.parse(raw); } catch (e) {}
+      if (!res.ok) return notifyUser(data.detail || raw.slice(0, 120) || 'Ошибка');
 
       const tg = window.Telegram && window.Telegram.WebApp;
-      if (tg && tg.openInvoice) {
+      if (tg && tg.openInvoice && data.invoice_link) {
         tg.openInvoice(data.invoice_link, status => {
           if (status === 'paid') {
             notifyUser('✅ Оплачено! Баланс пополняется...');
@@ -2506,8 +2508,10 @@
             notifyUser('Платёж не завершён');
           }
         });
-      } else {
+      } else if (data.invoice_link) {
         window.open(data.invoice_link, '_blank');
+      } else {
+        notifyUser('Не удалось получить ссылку на счёт');
       }
     } catch (e) {
       notifyUser('Ошибка сети');
