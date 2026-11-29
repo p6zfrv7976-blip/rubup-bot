@@ -1333,25 +1333,11 @@
     </div>
     <input type="number" id="customGramDepInp" class="wd-field" value="40" step="0.1" min="0.1" placeholder="Своя сумма в GRAM" oninput="updateTopupInstruction()">
     <div class="transfer-box">
-      <b id="transferHeadline">К оплате: 4 000 звёзд ⭐️</b>
-      <span id="transferSub">Получишь 40 GRAM на баланс — зачислится автоматически</span>
+      <b id="transferHeadline">Передайте @ticket 4 000 звёзд ⭐️</b>
+      <span id="transferSub">После перевода напиши @ticket — зачислим 40 GRAM вручную</span>
     </div>
-    <button id="btnBuyStars" class="btn-action-main" onclick="buyStars()">💳 Оплатить 4 000 звёзд</button>
+    <button id="btnBuyStars" class="btn-action-main" onclick="buyStars()">✍️ Написать @ticket</button>
     <button class="btn-close" onclick="closeModal('topupModal')">Закрыть</button>
-  </div>
-</div>
-
-<!-- Modal: подтверждение оплаты звёздами -->
-<div class="modal" id="payConfirmModal">
-  <div class="modal-sheet">
-    <div class="m-title">Подтверждение оплаты</div>
-    <div class="m-sub">Транзакция Telegram Stars</div>
-    <div class="transfer-box" style="text-align:center;">
-      <b id="payConfirmText" style="font-size:18px;">Оплатить 4 000 звёзд ⭐️?</b>
-      <span id="payConfirmSub">Получение: 40 GRAM на баланс</span>
-    </div>
-    <button class="btn-action-main" id="btnConfirmPay" onclick="confirmPayStars()">Оплатить 4 000 звёзд</button>
-    <button class="btn-close" onclick="closeModal('payConfirmModal')">Отмена</button>
   </div>
 </div>
 
@@ -2456,68 +2442,24 @@
     updateTopupInstruction();
   }
 
-  let pendingPayGram = 0;
-
   function updateTopupInstruction() {
     const gram = parseFloat(document.getElementById('customGramDepInp').value) || 40;
     const stars = Math.round(gram * STARS_PER_GRAM);
-    document.getElementById('transferHeadline').innerText = `К оплате: ${formatNum(stars)} звёзд ⭐️`;
-    document.getElementById('transferSub').innerText = `Получишь ${gram} GRAM на баланс — зачислится автоматически`;
-    document.getElementById('btnBuyStars').innerText = `💳 Оплатить ${formatNum(stars)} звёзд`;
+    document.getElementById('transferHeadline').innerText = `Передайте @ticket ${formatNum(stars)} звёзд ⭐️`;
+    document.getElementById('transferSub').innerText = `После перевода напиши @ticket — зачислим ${gram} GRAM вручную`;
+    document.getElementById('btnBuyStars').innerText = '✍️ Написать @ticket';
   }
 
   function buyStars() {
     const gram = parseFloat(document.getElementById('customGramDepInp').value);
     if (!gram || gram < 0.1) return notifyUser('Минимальное пополнение 0.1 GRAM');
-    pendingPayGram = gram;
     const stars = Math.round(gram * STARS_PER_GRAM);
-    document.getElementById('payConfirmText').innerText = `Оплатить ${formatNum(stars)} звёзд ⭐️?`;
-    document.getElementById('payConfirmSub').innerText = `Получение: ${gram} GRAM на баланс`;
-    document.getElementById('btnConfirmPay').innerText = `Оплатить ${formatNum(stars)} звёзд`;
     haptic('light');
-    document.getElementById('payConfirmModal').style.display = 'flex';
-  }
-
-  async function confirmPayStars() {
-    const gram = pendingPayGram;
-    if (!gram || gram < 0.1) return;
-    const btn = document.getElementById('btnConfirmPay');
-    btn.disabled = true;
-    closeModal('payConfirmModal');
-    try {
-      const res = await fetch('/api/invoice', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(getAuthPayload({ gram: gram }))
-      });
-      if (res.status === 401) { showAuthGate(); return; }
-      if (res.status === 403) { showSubGate(true); return; }
-      const raw = await res.text();
-      let data = {};
-      try { data = JSON.parse(raw); } catch (e) {}
-      if (!res.ok) return notifyUser(data.detail || raw.slice(0, 120) || 'Ошибка');
-
-      const tg = window.Telegram && window.Telegram.WebApp;
-      if (tg && tg.openInvoice && data.invoice_link) {
-        tg.openInvoice(data.invoice_link, status => {
-          if (status === 'paid') {
-            notifyUser('✅ Оплачено! Баланс пополняется...');
-            closeModal('topupModal');
-            setTimeout(loadUser, 1500);
-          } else {
-            notifyUser('Платёж не завершён');
-          }
-        });
-      } else if (data.invoice_link) {
-        window.open(data.invoice_link, '_blank');
-      } else {
-        notifyUser('Не удалось получить ссылку на счёт');
-      }
-    } catch (e) {
-      notifyUser('Ошибка сети');
-    } finally {
-      btn.disabled = false;
-    }
+    const text = `Перевёл ${stars} ⭐️ — зачисли ${gram} GRAM`;
+    const url = `https://t.me/ticket?text=${encodeURIComponent(text)}`;
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg && tg.openTelegramLink) tg.openTelegramLink(url);
+    else window.open(url, '_blank');
   }
 
   function setWdCurr(curr) {
