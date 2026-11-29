@@ -1,6 +1,7 @@
 import asyncio
 from collections import defaultdict
 import hashlib
+import html
 import hmac
 import json
 import math
@@ -40,6 +41,13 @@ REQUIRED_CHANNEL_URL = "https://t.me/upgraded"
 STARS_PER_GRAM = 100.0
 X2_MAX_DEPOSIT_GRAM = 5000.0
 MAX_SINGLE_WIN_GRAM = 25000.0
+REFERRAL_COMMISSION = 0.10
+DAILY_REWARDS = [5.0, 10.0, 15.0, 20.0, 30.0, 50.0, 100.0]
+DAILY_COOLDOWN = 86400  # 24 часа
+INITDATA_MAX_AGE = 3600  # initData старше часа не принимаем (защита от повтора)
+
+BOT_USERNAME = ""
+STRICT_SUB = False
 
 session = AiohttpSession(
     api=TelegramAPIServer.from_base(OCEANGRAM_API)
@@ -50,7 +58,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[WEBAPP_URL],
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
@@ -58,7 +66,6 @@ app.add_middleware(
 user_locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
 ip_requests: dict[str, list[float]] = defaultdict(list)
 last_action_ts: dict[int, float] = {}
-active_mines: dict[int, dict] = {}
 
 
 def make_uid_sig(uid: int) -> str:
@@ -80,6 +87,13 @@ def check_rate_limit(key: str, max_calls: int = 60, window: float = 10.0):
     ip_requests[key] = history
 
 
+async def get_setting(key: str, default: str = "") -> str:
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute("SELECT val FROM settings WHERE key = ?", (key,)) as cur:
+            row = await cur.fetchone()
+    return row[0] if row else default
+
+
 async def check_channel_sub(user_id: int) -> bool:
     try:
         member = await bot.get_chat_member(chat_id=REQUIRED_CHANNEL, user_id=user_id)
@@ -90,7 +104,9 @@ async def check_channel_sub(user_id: int) -> bool:
             return False
         return True
     except Exception:
-        return True
+        # Если бот не админ канала или API недоступен, проверка невозможна.
+        # По умолчанию пропускаем; строгий режим включается в админке.
+        return not STRICT_SUB
 
 
 class AdminStates(StatesGroup):
@@ -163,9 +179,26 @@ async def init_db():
             "ALTER TABLE users_gram ADD COLUMN first_name TEXT DEFAULT 'Игрок'",
             "ALTER TABLE users_gram ADD COLUMN x2_dep_used INTEGER DEFAULT 0",
             "ALTER TABLE users_gram ADD COLUMN custom_chance TEXT DEFAULT ''",
+            "ALTER TABLE users_gram ADD COLUMN referred_by INTEGER DEFAULT 0",
+            "ALTER TABLE users_gram ADD COLUMN daily_streak INTEGER DEFAULT 0",
+            "ALTER TABLE users_gram ADD COLUMN daily_last INTEGER DEFAULT 0",
         ]:
             try:
                 await db.execute(col_sql)
+            except Exception:
+                pass
+
+        # Защита от старой схемы без PRIMARY KEY: если по одному user_id
+        # накопилось несколько строк, оставляем последнюю и запрещаем дубли.
+        try:
+            await db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_gram_uid ON users_gram(user_id)")
+        except Exception:
+            try:
+                await db.execute(
+                    "DELETE FROM users_gram WHERE rowid NOT IN "
+                    "(SELECT MAX(rowid) FROM users_gram GROUP BY user_id)"
+                )
+                await db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_gram_uid ON users_gram(user_id)")
             except Exception:
                 pass
 
@@ -224,8 +257,28 @@ async def init_db():
                 PRIMARY KEY (user_id, code)
             )
         """)
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS ref_earnings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
+                from_uid INTEGER,
+                amount REAL,
+                created_at INTEGER
+            )
+        """)
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS mines_games (
+                user_id INTEGER PRIMARY KEY,
+                bet REAL,
+                bombs INTEGER,
+                bomb_set TEXT,
+                opened TEXT,
+                created_at INTEGER
+            )
+        """)
         await db.execute("INSERT OR IGNORE INTO settings (key, val) VALUES ('win_chance', 'mode_1')")
         await db.execute("INSERT OR IGNORE INTO settings (key, val) VALUES ('spin_count', '0')")
+        await db.execute("INSERT OR IGNORE INTO settings (key, val) VALUES ('strict_sub', '0')")
         await db.commit()
 
 
@@ -365,28 +418,55 @@ async def update_balance(user_id: int, delta: float, add_wager: float = 0.0) -> 
 
 
 def extract_webapp_user(data: dict) -> dict:
-    # 1. Криптографически подписанный initData от Telegram/OceanGram
-    init_data = data.get("initData", "")
+    """Возвращает пользователя, привязанного к этому запросу.
+
+    Важно: подписанный initData всегда имеет приоритет над uid/sig из URL. Иначе
+    несколько игроков, открывших одну и ту же персональную ссылку, получили бы
+    один и тот же user_id и, соответственно, общий баланс.
+    """
+    init_data = str(data.get("initData", ""))
     if init_data:
         try:
-            parsed = dict(parse_qsl(init_data))
+            parsed = dict(parse_qsl(init_data, keep_blank_values=True))
             if "hash" in parsed and "user" in parsed:
                 received_hash = parsed.pop("hash")
                 data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
                 secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
                 calculated_hash = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
                 if hmac.compare_digest(calculated_hash, received_hash):
-                    return json.loads(parsed["user"])
+                    user_obj = json.loads(parsed["user"])
+                    auth_date = int(parsed.get("auth_date", 0) or 0)
+                    if auth_date and abs(time.time() - auth_date) > INITDATA_MAX_AGE:
+                        raise HTTPException(status_code=401, detail="Сессия устарела. Открой игру заново из бота.")
+                    return user_obj
+        except HTTPException:
+            raise
         except Exception:
             pass
+        print(f"[AUTH] initData не прошёл проверку для запроса с uid={data.get('uid', '')} — используется подписанная ссылка")
 
-    # 2. Персональная подписанная ссылка из /start (?uid=...&sig=...) — защищает от подмены чужого ID
+    # Fallback только для открытия без initData: подписанная ссылка из /start.
     uid_raw = str(data.get("uid", ""))
     sig_raw = str(data.get("sig", ""))
     if uid_raw.isdigit() and int(uid_raw) > 0 and verify_uid_sig(int(uid_raw), sig_raw):
+        uid = int(uid_raw)
         fallback_user = data.get("user") if isinstance(data.get("user"), dict) else {}
+
+        # Если клиент прислал user (даже из initDataUnsafe) с другим ID — это
+        # чужую ссылку открыл другой аккаунт. Не даём ему чужой баланс.
+        claimed_id = fallback_user.get("id")
+        if claimed_id is not None:
+            try:
+                if int(claimed_id) != uid:
+                    raise HTTPException(
+                        status_code=401,
+                        detail="Эта ссылка привязана к другому аккаунту. Открой /start в своём боте."
+                    )
+            except (ValueError, TypeError):
+                pass
+
         return {
-            "id": int(uid_raw),
+            "id": uid,
             "username": fallback_user.get("username", ""),
             "first_name": fallback_user.get("first_name", "Игрок")
         }
@@ -405,6 +485,7 @@ def admin_main_kb(owner: bool = False) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="📢 Рассылка", callback_data="adm_broadcast")],
         [InlineKeyboardButton(text="📊 Статистика", callback_data="adm_stats")],
         [InlineKeyboardButton(text="🎲 История игр", callback_data="adm_game_history_1")],
+        [InlineKeyboardButton(text=f"🔒 Проверка подписки: {'STRICT' if STRICT_SUB else 'мягкая'}", callback_data="adm_toggle_strict")],
         [InlineKeyboardButton(text="🧹 Сбросить балансы > 100k G", callback_data="adm_wipe_abuse")],
     ]
     if owner:
@@ -459,11 +540,29 @@ async def cmd_start(message: types.Message):
     uname = (message.from_user.username or "").strip().lstrip("@")
     fname = (message.from_user.first_name or "Игрок").strip()
 
+    # Реферальный deep-link: /start ref_123456789
+    start_param = ""
+    if message.text:
+        parts = message.text.split(maxsplit=1)
+        if len(parts) > 1:
+            start_param = parts[1].strip()
+    ref_uid = 0
+    if start_param.startswith("ref_"):
+        try:
+            candidate = int(start_param[4:])
+            if candidate > 0 and candidate != user_id:
+                ref_uid = candidate
+        except ValueError:
+            pass
+
     async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute(
+        cur = await db.execute(
             "INSERT OR IGNORE INTO users_gram (user_id, username, first_name, balance, wagered, x2_dep_used, custom_chance) VALUES (?, ?, ?, 0.0, 0.0, 0, '')",
             (user_id, uname, fname)
         )
+        is_new_user = cur.rowcount > 0
+        if is_new_user and ref_uid:
+            await db.execute("UPDATE users_gram SET referred_by = ? WHERE user_id = ?", (ref_uid, user_id))
         await db.execute("UPDATE users_gram SET username = ?, first_name = ? WHERE user_id = ?", (uname, fname, user_id))
         await db.commit()
 
@@ -559,6 +658,22 @@ async def cb_wipe_abuse(call: types.CallbackQuery):
         affected = cur.rowcount
         await db.commit()
     await call.answer(f"Обнулено аккаунтов с балансом > 100k: {affected}", show_alert=True)
+
+
+@dp.callback_query(F.data == "adm_toggle_strict")
+async def cb_toggle_strict(call: types.CallbackQuery, state: FSMContext):
+    global STRICT_SUB
+    if not await is_admin(call.from_user):
+        return
+    current = await get_setting("strict_sub", "0")
+    new_val = "0" if current == "1" else "1"
+    STRICT_SUB = new_val == "1"
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("INSERT OR REPLACE INTO settings (key, val) VALUES ('strict_sub', ?)", (new_val,))
+        await db.commit()
+    label = "СТРОГАЯ (при ошибке API доступ закрыт)" if new_val == "1" else "МЯГКАЯ (при ошибке API доступ открыт)"
+    await call.answer(f"Проверка подписки: {label}", show_alert=True)
+    await cb_adm_back(call, state)
 
 
 @dp.callback_query(F.data == "adm_x2_status")
@@ -695,9 +810,11 @@ async def cb_adm_last_wd(call: types.CallbackQuery):
     else:
         lines = []
         for wid, uid, uname, curr, amt, tx, st in rows:
-            u_str = f"@{uname}" if uname and uname != "без_юза" else f"ID:{uid}"
+            safe_uname = html.escape(str(uname or ""), quote=True)
+            safe_tx = html.escape(str(tx or ""), quote=True)
+            u_str = f"@{safe_uname}" if safe_uname and safe_uname != "без_юза" else f"ID:{uid}"
             mark = "✅" if st == "paid" else "⏳"
-            lines.append(f"{mark} <b>#{wid}</b> | {u_str} | <b>{amt} {curr}</b>\n└ Реквизиты: <code>{tx}</code>")
+            lines.append(f"{mark} <b>#{wid}</b> | {u_str} | <b>{amt} {curr}</b>\n└ Реквизиты: <code>{safe_tx}</code>")
             if st != "paid":
                 kb_rows.append([InlineKeyboardButton(text=f"✅ Выплачено #{wid} ({amt} {curr})", callback_data=f"pay_wd_{wid}")])
         text = "💸 <b>Последние выводы:</b>\n\n" + "\n\n".join(lines)
@@ -799,6 +916,22 @@ async def msg_bal_edit(message: types.Message, state: FSMContext):
         await message.answer("❌ Неверная сумма.")
         return
 
+    # Одинаковые юзернеймы у разных игроков => нельзя списать/начислить не тому
+    if not parts[0].isdigit():
+        clean_target = parts[0].strip().lstrip("@").lower()
+        async with aiosqlite.connect(DB_PATH) as db:
+            async with db.execute(
+                "SELECT COUNT(*) FROM users_gram WHERE LOWER(REPLACE(TRIM(username), '@', '')) = ?",
+                (clean_target,)
+            ) as cur:
+                matches = (await cur.fetchone())[0]
+        if matches > 1:
+            await message.answer(
+                "❌ Несколько игроков с таким @username. Укажи цифровой Telegram ID.",
+                parse_mode="HTML"
+            )
+            return
+
     uid = await resolve_target_user_id(parts[0])
     if not uid:
         await message.answer(
@@ -829,8 +962,31 @@ async def msg_bal_edit(message: types.Message, state: FSMContext):
         async with aiosqlite.connect(DB_PATH) as db:
             await db.execute("UPDATE users_gram SET balance = MAX(0, round(balance + ?, 2)) WHERE user_id = ?", (actual_delta, uid))
             await db.commit()
+            async with db.execute("SELECT referred_by FROM users_gram WHERE user_id = ?", (uid,)) as cur:
+                r = await cur.fetchone()
+            ref_uid = int(r[0] or 0) if r else 0
             async with db.execute("SELECT balance FROM users_gram WHERE user_id = ?", (uid,)) as cur:
                 new_b = (await cur.fetchone())[0]
+
+        # Партнёрка: 10% с пополнения приглашённого игрока
+        if actual_delta > 0 and ref_uid and ref_uid != uid:
+            ref_amount = round(actual_delta * REFERRAL_COMMISSION, 2)
+            if ref_amount > 0:
+                await update_balance(ref_uid, ref_amount)
+                async with aiosqlite.connect(DB_PATH) as db:
+                    await db.execute(
+                        "INSERT INTO ref_earnings (user_id, from_uid, amount, created_at) VALUES (?, ?, ?, ?)",
+                        (ref_uid, uid, ref_amount, int(time.time()))
+                    )
+                    await db.commit()
+                try:
+                    await bot.send_message(
+                        chat_id=ref_uid,
+                        text=f"🤝 Ты получил <b>{ref_amount} GRAM</b> (10%) с пополнения приглашённого игрока <code>{uid}</code>!",
+                        parse_mode="HTML"
+                    )
+                except Exception:
+                    pass
 
     if actual_delta > 0:
         try:
@@ -939,7 +1095,9 @@ async def cb_adm_uch_list(call: types.CallbackQuery, state: FSMContext):
     else:
         lines = []
         for uid, uname, fname, bal, c_ch in users:
-            u_label = f"@{uname}" if uname else f"{fname} ({uid})"
+            safe_uname = html.escape(str(uname or ""), quote=True)
+            safe_fname = html.escape(str(fname or ""), quote=True)
+            u_label = f"@{safe_uname}" if safe_uname else f"{safe_fname} ({uid})"
             ch_str = format_chance_label(c_ch)
             lines.append(f"• <b>{u_label}</b> — {bal} G\n  └ Шанс: <b>{ch_str}</b>")
             btn_name = f"@{uname}" if uname else f"ID {uid}"
@@ -992,7 +1150,9 @@ async def cb_adm_uch_user(call: types.CallbackQuery, state: FSMContext):
 
     uname, fname, bal, wag, c_ch = row
     global_ch = await get_custom_chance()
-    u_title = f"@{uname} (ID: <code>{target_uid}</code>)" if uname else f"{fname} (ID: <code>{target_uid}</code>)"
+    safe_uname = html.escape(str(uname or ""), quote=True)
+    safe_fname = html.escape(str(fname or ""), quote=True)
+    u_title = f"@{safe_uname} (ID: <code>{target_uid}</code>)" if safe_uname else f"{safe_fname} (ID: <code>{target_uid}</code>)"
 
     text = (
         f"🎯 <b>Настройка шансов игрока</b>\n\n"
@@ -1243,12 +1403,114 @@ async def cb_adm_game_history(call: types.CallbackQuery):
     await call.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_rows), parse_mode="HTML")
 
 
+def request_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+async def load_mines_game(uid: int) -> dict | None:
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute(
+            "SELECT bet, bombs, bomb_set, opened FROM mines_games WHERE user_id = ?", (uid,)
+        ) as cur:
+            row = await cur.fetchone()
+    if not row:
+        return None
+    return {
+        "bet": row[0],
+        "bombs": row[1],
+        "bomb_set": set(json.loads(row[2] or "[]")),
+        "opened": list(json.loads(row[3] or "[]")),
+    }
+
+
+async def save_mines_game(uid: int, game: dict):
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute(
+            "INSERT OR REPLACE INTO mines_games (user_id, bet, bombs, bomb_set, opened, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (uid, game["bet"], game["bombs"], json.dumps(list(game["bomb_set"])),
+             json.dumps(game["opened"]), int(time.time()))
+        )
+        await db.commit()
+
+
+async def delete_mines_game(uid: int):
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("DELETE FROM mines_games WHERE user_id = ?", (uid,))
+        await db.commit()
+
+
+async def get_daily_info(uid: int) -> dict:
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute("SELECT daily_streak, daily_last FROM users_gram WHERE user_id = ?", (uid,)) as cur:
+            row = await cur.fetchone()
+    streak = int(row[0] or 0) if row else 0
+    last = int(row[1] or 0) if row else 0
+    now = int(time.time())
+    elapsed = now - last if last else DAILY_COOLDOWN + 1
+    can_claim = elapsed >= DAILY_COOLDOWN
+    return {
+        "streak": min(streak + 1, len(DAILY_REWARDS)),
+        "claimed_days": streak,
+        "rewards": DAILY_REWARDS,
+        "can_claim": can_claim,
+        "next_in": max(0, DAILY_COOLDOWN - elapsed) if not can_claim else 0,
+    }
+
+
+async def get_referral_stats(uid: int) -> tuple[str, int, float]:
+    link = f"https://t.me/{BOT_USERNAME}?start=ref_{uid}" if BOT_USERNAME else ""
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute("SELECT COUNT(*) FROM users_gram WHERE referred_by = ?", (uid,)) as cur:
+            count = (await cur.fetchone())[0]
+        async with db.execute("SELECT COALESCE(SUM(amount), 0) FROM ref_earnings WHERE user_id = ?", (uid,)) as cur:
+            earned = (await cur.fetchone())[0]
+    return link, int(count), round(float(earned), 2)
+
+
+async def get_leaderboard(uid: int) -> list[dict]:
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute("""
+            SELECT user_id, username, first_name, wagered FROM users_gram
+            WHERE wagered > 0 ORDER BY wagered DESC LIMIT 10
+        """) as cur:
+            rows = await cur.fetchall()
+    return [
+        {
+            "name": f"@{r[1]}" if r[1] else (r[2] or f"ID {r[0]}"),
+            "wagered": round(r[3], 2),
+            "is_me": r[0] == uid,
+        }
+        for r in rows
+    ]
+
+
+async def get_live_wins() -> list[dict]:
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute("""
+            SELECT u.username, u.first_name, g.game, g.mult, g.win
+            FROM game_history g LEFT JOIN users_gram u ON u.user_id = g.user_id
+            WHERE g.win > 0 ORDER BY g.id DESC LIMIT 8
+        """) as cur:
+            rows = await cur.fetchall()
+    return [
+        {
+            "name": f"@{r[0]}" if r[0] else (r[1] or "Игрок"),
+            "game": r[2],
+            "mult": r[3],
+            "win": round(r[4], 2),
+        }
+        for r in rows
+    ]
+
+
 @app.get("/", response_class=HTMLResponse)
 @app.get("/rubup", response_class=HTMLResponse)
 async def serve_webapp(request: Request):
     client_ip = request.client.host if request.client else "unknown"
     check_rate_limit(f"web_{client_ip}", max_calls=60, window=10.0)
-    with open("index.html", "r", encoding="utf-8") as f:
+    html_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
+    with open(html_path, "r", encoding="utf-8") as f:
         content = f.read()
     return HTMLResponse(
         content=content,
@@ -1262,6 +1524,7 @@ async def serve_webapp(request: Request):
 
 @app.post("/api/user")
 async def api_user(request: Request):
+    check_rate_limit(f"api_{request_ip(request)}", max_calls=120, window=10.0)
     data = await request.json()
     user_obj = extract_webapp_user(data)
     uid = int(user_obj["id"])
@@ -1280,6 +1543,8 @@ async def api_user(request: Request):
         async with db.execute("SELECT game, bet, mult, win FROM game_history WHERE user_id = ? ORDER BY id DESC LIMIT 15", (uid,)) as cur:
             my_games = [{"game": r[0], "bet": r[1], "mult": r[2], "win": r[3]} for r in await cur.fetchall()]
 
+    ref_link, ref_count, ref_earned = await get_referral_stats(uid)
+
     return {
         "user_id": uid,
         "sig": make_uid_sig(uid),
@@ -1287,12 +1552,19 @@ async def api_user(request: Request):
         "wagered": u["wagered"],
         "withdrawals": my_wds,
         "history": my_games,
-        "admin_username": OWNER_USERNAME
+        "admin_username": OWNER_USERNAME,
+        "daily": await get_daily_info(uid),
+        "ref_link": ref_link,
+        "ref_count": ref_count,
+        "ref_earned": ref_earned,
+        "leaderboard": await get_leaderboard(uid),
+        "live_wins": await get_live_wins(),
     }
 
 
 @app.post("/api/promo")
 async def api_promo(request: Request):
+    check_rate_limit(f"api_{request_ip(request)}", max_calls=120, window=10.0)
     data = await request.json()
     user_obj = extract_webapp_user(data)
     uid = int(user_obj["id"])
@@ -1301,11 +1573,13 @@ async def api_promo(request: Request):
     ok, msg, amount, new_bal = await redeem_promo_code(uid, str(data.get("code", "")))
     if not ok:
         raise HTTPException(status_code=400, detail=msg)
-    return {"ok": True, "message": msg, "balance": new_bal}
+    u = await ensure_user(uid)
+    return {"ok": True, "message": msg, "balance": new_bal, "wagered": u["wagered"]}
 
 
 @app.post("/api/withdraw")
 async def api_withdraw(request: Request):
+    check_rate_limit(f"api_{request_ip(request)}", max_calls=120, window=10.0)
     data = await request.json()
     user_obj = extract_webapp_user(data)
     uid = int(user_obj["id"])
@@ -1349,9 +1623,9 @@ async def api_withdraw(request: Request):
 
     await notify_all_admins(
         f"💸 <b>Новая заявка на вывод #{wd_id}!</b>\n\n"
-        f"Игрок: @{username} (ID: <code>{uid}</code>)\n"
+        f"Игрок: @{html.escape(username, quote=True)} (ID: <code>{uid}</code>)\n"
         f"Сумма: <b>{amount} {currency}</b> (списано {gram_cost} GRAM)\n"
-        f"Транзакция / реквизиты: <code>{tx_details}</code>\n"
+        f"Транзакция / реквизиты: <code>{html.escape(tx_details, quote=True)}</code>\n"
         f"Баланс игрока: <b>{new_bal} GRAM</b>"
     )
 
@@ -1359,6 +1633,7 @@ async def api_withdraw(request: Request):
         "ok": True,
         "wd_id": wd_id,
         "balance": new_bal,
+        "wagered": (await ensure_user(uid))["wagered"],
         "currency": currency,
         "amount": amount,
         "tx_details": tx_details,
@@ -1368,6 +1643,7 @@ async def api_withdraw(request: Request):
 
 @app.post("/api/upgrade")
 async def api_upgrade(request: Request):
+    check_rate_limit(f"api_{request_ip(request)}", max_calls=120, window=10.0)
     data = await request.json()
     user_obj = extract_webapp_user(data)
     uid = int(user_obj["id"])
@@ -1409,9 +1685,44 @@ async def api_upgrade(request: Request):
             return {"win": False, "balance": new_bal, "wagered": new_wag, "win_amount": 0.0}
 
 
+@app.post("/api/daily")
+async def api_daily(request: Request):
+    check_rate_limit(f"api_{request_ip(request)}", max_calls=120, window=10.0)
+    data = await request.json()
+    user_obj = extract_webapp_user(data)
+    uid = int(user_obj["id"])
+    if not await check_channel_sub(uid):
+        raise HTTPException(status_code=403, detail=f"Подпишись на {REQUIRED_CHANNEL}!")
+
+    async with user_locks[uid]:
+        await ensure_user(uid, user_obj.get("username", ""), user_obj.get("first_name", "Игрок"))
+        info = await get_daily_info(uid)
+        if not info["can_claim"]:
+            raise HTTPException(status_code=400, detail=f"Бонус будет доступен через {info['next_in'] // 3600}ч {(info['next_in'] % 3600) // 60}м")
+
+        now = int(time.time())
+        reward = DAILY_REWARDS[info["claimed_days"] % len(DAILY_REWARDS)]
+        async with aiosqlite.connect(DB_PATH) as db:
+            await db.execute(
+                "UPDATE users_gram SET daily_streak = daily_streak + 1, daily_last = ? WHERE user_id = ?",
+                (now, uid)
+            )
+            await db.commit()
+        new_bal, new_wag = await update_balance(uid, reward)
+
+    return {
+        "ok": True,
+        "reward": reward,
+        "day": info["streak"],
+        "balance": new_bal,
+        "wagered": new_wag,
+    }
+
+
 # Ракетка: жёсткий скрипт на 100% слив для всех игроков (даже с балансом)
 @app.post("/api/crash")
 async def api_crash(request: Request):
+    check_rate_limit(f"api_{request_ip(request)}", max_calls=120, window=10.0)
     data = await request.json()
     user_obj = extract_webapp_user(data)
     uid = int(user_obj["id"])
@@ -1460,6 +1771,7 @@ def calc_mines_mult(safe_opened: int, bombs: int) -> float:
 
 @app.post("/api/mines/start")
 async def api_mines_start(request: Request):
+    check_rate_limit(f"api_{request_ip(request)}", max_calls=120, window=10.0)
     data = await request.json()
     user_obj = extract_webapp_user(data)
     uid = int(user_obj["id"])
@@ -1482,7 +1794,7 @@ async def api_mines_start(request: Request):
         raise HTTPException(status_code=400, detail="Неверная ставка или число мин")
 
     async with user_locks[uid]:
-        if uid in active_mines:
+        if await load_mines_game(uid):
             raise HTTPException(status_code=400, detail="У тебя уже есть активная игра в Бомбы")
         u = await ensure_user(uid, user_obj.get("username", ""), fname)
         if bet > u["balance"]:
@@ -1494,24 +1806,30 @@ async def api_mines_start(request: Request):
         while len(bomb_positions) < bombs:
             bomb_positions.add(secrets.choice(cells))
 
-        active_mines[uid] = {
+        await save_mines_game(uid, {
             "bet": bet,
             "bombs": bombs,
             "bomb_set": bomb_positions,
             "opened": []
-        }
+        })
     return {"ok": True, "balance": new_bal, "wagered": new_wag, "next_mult": calc_mines_mult(1, bombs)}
 
 
 @app.post("/api/mines/step")
 async def api_mines_step(request: Request):
+    check_rate_limit(f"api_{request_ip(request)}", max_calls=120, window=10.0)
     data = await request.json()
     user_obj = extract_webapp_user(data)
     uid = int(user_obj["id"])
-    cell = int(data.get("cell", -1))
+    if not await check_channel_sub(uid):
+        raise HTTPException(status_code=403, detail=f"Подпишись на {REQUIRED_CHANNEL}!")
+    try:
+        cell = int(data.get("cell", -1))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Неверный ход")
 
     async with user_locks[uid]:
-        game = active_mines.get(uid)
+        game = await load_mines_game(uid)
         if not game or cell < 0 or cell >= 25 or cell in game["opened"]:
             raise HTTPException(status_code=400, detail="Неверный ход")
 
@@ -1522,10 +1840,10 @@ async def api_mines_step(request: Request):
 
         if cell in game["bomb_set"]:
             bombs_list = list(game["bomb_set"])
-            del active_mines[uid]
+            await delete_mines_game(uid)
             await record_game_event(uid, "Бомбы", game["bet"], 0.0, 0.0)
             u = await ensure_user(uid)
-            return {"boom": True, "bombs": bombs_list, "balance": u["balance"]}
+            return {"boom": True, "bombs": bombs_list, "balance": u["balance"], "wagered": u["wagered"]}
 
         game["opened"].append(cell)
         cur_mult = calc_mines_mult(len(game["opened"]), game["bombs"])
@@ -1534,31 +1852,35 @@ async def api_mines_step(request: Request):
 
         if len(game["opened"]) >= (25 - game["bombs"]):
             bombs_list = list(game["bomb_set"])
-            del active_mines[uid]
-            new_bal, _ = await update_balance(uid, win_now)
+            await delete_mines_game(uid)
+            new_bal, new_wag = await update_balance(uid, win_now)
             await record_game_event(uid, "Бомбы", game["bet"], cur_mult, win_now)
-            return {"boom": False, "finished": True, "bombs": bombs_list, "mult": cur_mult, "win_amount": win_now, "balance": new_bal}
+            return {"boom": False, "finished": True, "bombs": bombs_list, "mult": cur_mult, "win_amount": win_now, "balance": new_bal, "wagered": new_wag}
 
+        await save_mines_game(uid, game)
         return {"boom": False, "finished": False, "mult": cur_mult, "next_mult": next_mult, "win_amount": win_now}
 
 
 @app.post("/api/mines/cashout")
 async def api_mines_cashout(request: Request):
+    check_rate_limit(f"api_{request_ip(request)}", max_calls=120, window=10.0)
     data = await request.json()
     user_obj = extract_webapp_user(data)
     uid = int(user_obj["id"])
+    if not await check_channel_sub(uid):
+        raise HTTPException(status_code=403, detail=f"Подпишись на {REQUIRED_CHANNEL}!")
 
     async with user_locks[uid]:
-        game = active_mines.get(uid)
+        game = await load_mines_game(uid)
         if not game or len(game["opened"]) == 0:
             raise HTTPException(status_code=400, detail="Открой хотя бы одну ячейку")
         cur_mult = calc_mines_mult(len(game["opened"]), game["bombs"])
         win_now = min(MAX_SINGLE_WIN_GRAM, round(game["bet"] * cur_mult, 2))
         bombs_list = list(game["bomb_set"])
-        del active_mines[uid]
-        new_bal, _ = await update_balance(uid, win_now)
+        await delete_mines_game(uid)
+        new_bal, new_wag = await update_balance(uid, win_now)
         await record_game_event(uid, "Бомбы", game["bet"], cur_mult, win_now)
-        return {"ok": True, "bombs": bombs_list, "mult": cur_mult, "win_amount": win_now, "balance": new_bal}
+        return {"ok": True, "bombs": bombs_list, "mult": cur_mult, "win_amount": win_now, "balance": new_bal, "wagered": new_wag}
 
 
 async def run_polling_forever():
@@ -1574,7 +1896,14 @@ async def run_polling_forever():
 
 
 async def main():
+    global BOT_USERNAME, STRICT_SUB
     await init_db()
+    STRICT_SUB = (await get_setting("strict_sub", "0")) == "1"
+    try:
+        me = await bot.get_me()
+        BOT_USERNAME = me.username or ""
+    except Exception as e:
+        print(f"[BOT USERNAME] {e}")
     try:
         await bot.set_chat_menu_button(menu_button=MenuButtonDefault())
     except Exception:
