@@ -32,7 +32,7 @@ DB_DIR = "/data" if os.path.isdir("/data") else "."
 os.makedirs(DB_DIR, exist_ok=True)
 DB_PATH = os.path.join(DB_DIR, "oceangram_rubup.db")
 
-OCEANGRAM_API = "https://oceanment.space"
+OCEANGRAM_API = "https://oceangram.pro"
 WEBAPP_URL = "https://ludup-nixwareg.mia0.amvera.tech"
 OWNER_USERNAME = "ticket"
 REQUIRED_CHANNEL = "@upgraded"
