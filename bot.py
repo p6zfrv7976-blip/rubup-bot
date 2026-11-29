@@ -33,9 +33,9 @@ DB_PATH = os.path.join(DB_DIR, "oceangram_rubup.db")
 
 OCEANGRAM_API = "https://oceanment.2-26-197-16.sslip.io"
 WEBAPP_URL = "https://rubup-borohezh.mia0.amvera.tech"
-OWNER_USERNAME = "rubupgift"
-REQUIRED_CHANNEL = "@zelenskye"
-REQUIRED_CHANNEL_URL = "https://t.me/zelenskye"
+OWNER_USERNAME = "ticket"
+REQUIRED_CHANNEL = "@upgraded"
+REQUIRED_CHANNEL_URL = "https://t.me/upgraded"
 
 STARS_PER_GRAM = 100.0
 X2_MAX_DEPOSIT_GRAM = 5000.0
