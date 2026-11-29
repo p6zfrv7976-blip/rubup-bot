@@ -536,17 +536,6 @@ def sub_required_kb() -> InlineKeyboardMarkup:
 async def send_welcome_with_app(chat_id: int, user_id: int):
     sig = make_uid_sig(user_id)
     personal_url = f"{WEBAPP_URL}?uid={user_id}&sig={sig}"
-    try:
-        await asyncio.wait_for(
-            bot.set_chat_menu_button(
-                chat_id=chat_id,
-                menu_button=MenuButtonWebApp(text="RubUP", web_app=WebAppInfo(url=personal_url))
-            ),
-            timeout=3.0,
-        )
-    except Exception:
-        pass
-
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🚀 Открыть RubUP", web_app=WebAppInfo(url=personal_url))]
     ])
@@ -556,6 +545,16 @@ async def send_welcome_with_app(chat_id: int, user_id: int):
         reply_markup=kb,
         parse_mode="HTML"
     )
+
+    # Обновляем нижнюю кнопку уже после ответа /start и без короткого таймаута.
+    # Иначе при медленном API остаётся старая ссылка другого игрока -> общий баланс.
+    try:
+        await bot.set_chat_menu_button(
+            chat_id=chat_id,
+            menu_button=MenuButtonWebApp(text="RubUP", web_app=WebAppInfo(url=personal_url))
+        )
+    except Exception:
+        pass
 
 
 @dp.message(CommandStart())
