@@ -345,7 +345,6 @@
   .gc-upgrade { background: linear-gradient(155deg, #5b21b6 0%, #1e1b4b 100%); }
   .gc-crash { background: linear-gradient(155deg, #0369a1 0%, #172554 100%); }
   .gc-mines { background: linear-gradient(155deg, #be123c 0%, #4c0519 100%); }
-  .gc-dice { background: linear-gradient(155deg, #047857 0%, #064e3b 100%); }
 
   .gc-top-badge {
     align-self: flex-start;
@@ -592,7 +591,7 @@
   .up-btn-main { font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px; }
   .up-btn-sub { font-size: 11px; font-weight: 600; opacity: 0.85; margin-top: 2px; display: block; }
 
-  /* --- CRASH, BOMBS, DICE --- */
+  /* --- CRASH, BOMBS --- */
   .crash-stage {
     background: radial-gradient(circle at 50% 80%, rgba(2, 132, 199, 0.25), #151426);
     border: 1px solid rgba(56, 189, 248, 0.25);
@@ -677,22 +676,6 @@
   .mine-cell.safe { background: rgba(16, 185, 129, 0.25); border-color: var(--green); transform: rotateY(360deg); }
   .mine-cell.boom { background: rgba(244, 63, 94, 0.28); border-color: var(--red); }
   .mine-cell.dim { opacity: 0.42; }
-
-  /* Dice UI */
-  .dice-box {
-    background: var(--bg-card);
-    border: 1px solid var(--border-soft);
-    border-radius: 22px;
-    padding: 18px 16px;
-    margin-bottom: 12px;
-    text-align: center;
-  }
-  .dice-roll-num { font-size: 46px; font-weight: 900; letter-spacing: -1px; margin-bottom: 4px; }
-  .dice-roll-sub { font-size: 12px; color: #94a3b8; margin-bottom: 16px; font-weight: 700; }
-  .dice-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
-  .dice-stat-pill { background: #121122; border-radius: 12px; padding: 8px; }
-  .dice-stat-pill small { display: block; font-size: 10px; color: #94a3b8; }
-  .dice-stat-pill b { font-size: 15px; color: #fff; }
 
   /* Top & Bonuses Screen */
   .daily-card {
@@ -844,9 +827,9 @@
     <div class="sub-icon-wrap">🔒</div>
     <div class="sub-title" id="gateTitle">Подпишись на канал</div>
     <div class="sub-desc" id="gateDesc">
-      Чтобы войти в <b>RubUP 2.0</b> и начать играть, подпишись на наш официальный канал <b>@zelenskye</b> и нажми кнопку проверки ниже.
+      Чтобы войти в <b>RubUP 2.0</b> и начать играть, подпишись на наш официальный канал <b>@upgraded</b> и нажми кнопку проверки ниже.
     </div>
-    <a href="https://t.me/zelenskye" target="_blank" class="btn-sub-go" id="gateLink" onclick="haptic('light')">📢 Подписаться на @zelenskye</a>
+    <a href="https://t.me/upgraded" target="_blank" class="btn-sub-go" id="gateLink" onclick="haptic('light')">📢 Подписаться на @upgraded</a>
     <button class="btn-sub-check" id="btnVerifySub" onclick="recheckSubscription()">✅ Проверить подписку</button>
   </div>
 </div>
@@ -901,7 +884,7 @@
       <div class="hb-btn">Забрать →</div>
     </div>
 
-    <div class="sec-title">Игровые режимы <span>4 игры</span></div>
+    <div class="sec-title">Игровые режимы <span>3 игры</span></div>
     <div class="games-grid">
       <div class="game-card gc-upgrade" onclick="switchTab('upgrade')">
         <div class="gc-top-badge">до ×20</div>
@@ -936,16 +919,6 @@
         </div>
       </div>
 
-      <div class="game-card gc-dice" onclick="switchTab('dice')">
-        <div class="gc-top-badge" style="color:#6ee7b7;">NEW ✨</div>
-        <div class="gc-art">
-          <svg viewBox="0 0 64 64"><rect x="12" y="12" width="40" height="40" rx="10" fill="#ffffff" opacity="0.92"/><circle cx="24" cy="24" r="4" fill="#064e3b"/><circle cx="40" cy="24" r="4" fill="#064e3b"/><circle cx="32" cy="32" r="4" fill="#064e3b"/><circle cx="24" cy="40" r="4" fill="#064e3b"/><circle cx="40" cy="40" r="4" fill="#064e3b"/></svg>
-        </div>
-        <div class="gc-bottom">
-          <div class="gc-name">Дайс</div>
-          <div class="gc-sub">Больше / меньше</div>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -954,7 +927,7 @@
     <div class="game-top">
       <button class="btn-back" onclick="switchTab('games')">← Назад</button>
       <div style="font-size:17px; font-weight:900;">Апгрейд</div>
-      <div class="mini-circle-ico" onclick="notifyUser('Честная генерация HMAC-SHA256. Выбери ставку и множитель.')">i</div>
+      <div class="mini-circle-ico" onclick="notifyUser('Результат определяет сервер. Выбери ставку и множитель.')">i</div>
     </div>
 
     <div class="wheel-stage">
@@ -1105,38 +1078,6 @@
     <button class="btn-action-main" id="minesBtn" onclick="handleMinesBtn()">Начать игру</button>
   </div>
 
-  <!-- SCREEN 5: DICE (NEW 2.0) -->
-  <div class="screen" id="scr-dice">
-    <div class="game-top">
-      <button class="btn-back" onclick="switchTab('games')">← Назад</button>
-      <div style="font-size:18px; font-weight:900;">🎲 Дайс</div>
-      <div style="width:64px;"></div>
-    </div>
-
-    <div class="dice-box">
-      <div class="dice-roll-num" id="diceRollNum">50.00</div>
-      <div class="dice-roll-sub" id="diceRollSub">Выпадет меньше 50.00 для победы</div>
-      <input type="range" id="diceChanceSlider" class="rubup-slider" style="width:100%;" min="5" max="95" step="1" value="50" oninput="recalcDice()">
-      <div class="dice-stats">
-        <div class="dice-stat-pill"><small>Множитель</small><b id="diceMultDisp">1.90x</b></div>
-        <div class="dice-stat-pill"><small>Шанс победы</small><b id="diceChanceDisp" style="color:#38bdf8;">50%</b></div>
-        <div class="dice-stat-pill"><small>Выигрыш</small><b id="diceWinDisp" style="color:#10b981;">1.90</b></div>
-      </div>
-    </div>
-
-    <div class="curr-switch">
-      <div class="curr-btn active" id="diceModeUnder" onclick="setDiceMode('under')">Меньше &lt; 50.00</div>
-      <div class="curr-btn" id="diceModeOver" onclick="setDiceMode('over')">Больше &gt; 50.00</div>
-    </div>
-
-    <div class="bet-box">
-      <span><span class="ton-badge" style="width:17px;height:17px;"><svg width="11" height="11" style="color:#fff;"><use href="#ton-icon"/></svg></span> Сумма ставки</span>
-      <input type="number" id="diceBetInp" class="bet-inp" value="1" step="0.1" min="0.05" placeholder="Введи сумму" oninput="recalcDice()">
-    </div>
-
-    <button class="btn-action-main" id="diceBtn" onclick="playDice()">Бросить кубик</button>
-  </div>
-
   <!-- SCREEN 6: BONUSES & TOP -->
   <div class="screen" id="scr-bonuses">
     <div class="daily-card">
@@ -1237,10 +1178,10 @@
     </div>
     <input type="number" id="customGramDepInp" class="wd-field" value="40" step="0.1" min="0.1" placeholder="Своя сумма в GRAM" oninput="updateTopupInstruction()">
     <div class="transfer-box">
-      <b id="transferHeadline">Передайте @rubupgift 40 GRAM или 4 000 звёзд ⭐️</b>
+      <b id="transferHeadline">Передайте @ticket 40 GRAM или 4 000 звёзд ⭐️</b>
       <span>После передачи напишите в личку для моментального зачисления на баланс</span>
     </div>
-    <a id="topupTgLink" href="https://t.me/rubupgift" target="_blank" class="btn-tg-link">Перейти к @rubupgift</a>
+    <a id="topupTgLink" href="https://t.me/ticket" target="_blank" class="btn-tg-link">Перейти к @ticket</a>
     <button class="btn-close" onclick="closeModal('topupModal')">Закрыть</button>
   </div>
 </div>
@@ -1267,7 +1208,7 @@
     <div class="m-title">Заявка создана</div>
     <div class="m-sub" id="wdSummaryText" style="color:#fff; font-size:14px; margin-top:8px;"></div>
     <div class="m-sub">Напиши администратору и отправь номер транзакции для выплаты:</div>
-    <a id="adminTgLink" href="https://t.me/rubupgift" target="_blank" class="btn-tg-link">Написать @rubupgift</a>
+    <a id="adminTgLink" href="https://t.me/ticket" target="_blank" class="btn-tg-link">Написать @ticket</a>
     <button class="btn-close" onclick="closeModal('successWdModal')">Готово</button>
   </div>
 </div>
@@ -1375,7 +1316,7 @@
   let currentRotation = 0;
   let isSpinning = false;
   let wdCurrency = "GRAM";
-  let adminUsername = "rubupgift";
+  let adminUsername = "ticket";
 
   let crashTarget = 2.0;
   let crashRunning = false;
@@ -1383,11 +1324,14 @@
   let minesBombs = 3;
   let minesActive = false;
 
-  let diceMode = 'under';
-  let diceRunning = false;
-
   function formatNum(n) {
     return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  }
+
+  function esc(v) {
+    return String(v ?? '').replace(/[&<>"']/g, c => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+    ));
   }
 
   function showAuthGate() {
@@ -1395,7 +1339,7 @@
     if (!gate) return;
     document.getElementById('gateTitle').innerText = 'Открой через /start';
     document.getElementById('gateDesc').innerHTML =
-      'Чтобы зайти в свой личный аккаунт <b>RubUP 2.0</b>, перейди в чат с ботом, отправь <b>/start</b> и нажми кнопку <b>«🚀 Открыть RubUP 2.0»</b>.';
+      'Чтобы зайти в свой личный аккаунт <b>RubUP 2.0</b>, перейди в чат с ботом, отправь <b>/start</b> и нажми кнопку <b>«🚀 Открыть RubUP»</b>.';
     document.getElementById('gateLink').style.display = 'none';
     document.getElementById('btnVerifySub').innerText = '🔄 Проверить вход';
     gate.style.display = 'flex';
@@ -1406,7 +1350,7 @@
     if (!gate) return;
     document.getElementById('gateTitle').innerText = 'Подпишись на канал';
     document.getElementById('gateDesc').innerHTML =
-      'Чтобы войти в <b>RubUP 2.0</b> и начать играть, подпишись на наш официальный канал <b>@zelenskye</b> и нажми кнопку проверки ниже.';
+      'Чтобы войти в <b>RubUP 2.0</b> и начать играть, подпишись на наш официальный канал <b>@upgraded</b> и нажми кнопку проверки ниже.';
     document.getElementById('gateLink').style.display = 'block';
     document.getElementById('btnVerifySub').innerText = '✅ Проверить подписку';
     gate.style.display = show ? 'flex' : 'none';
@@ -1421,7 +1365,7 @@
     btn.disabled = false;
     btn.innerText = '✅ Проверить подписку';
     if (!ok) {
-      notifyUser('❌ Подписка на @zelenskye не найдена или приложение открыто не через /start.');
+      notifyUser('❌ Подписка на @upgraded не найдена или приложение открыто не через /start.');
     }
   }
 
@@ -1455,7 +1399,6 @@
     const navEl = document.getElementById('nav-' + tab);
     if (navEl) navEl.classList.add('active');
     if (tab === 'crash') drawCrashScene(1.0, false);
-    if (tab === 'dice') recalcDice();
     loadUser();
   }
 
@@ -1554,7 +1497,7 @@
       // Live ticker
       if (data.live_wins && data.live_wins.length) {
         document.getElementById('liveTicker').innerHTML = data.live_wins.map(item => `
-          <div class="live-chip">${item.name} • ${item.game} (×${item.mult}) <b>+${item.win} G</b></div>
+          <div class="live-chip">${esc(item.name)} • ${esc(item.game)} (×${esc(item.mult)}) <b>+${esc(item.win)} G</b></div>
         `).join('');
       } else {
         document.getElementById('liveTicker').innerHTML = '<div class="live-chip">Сделай первый крупный выигрыш в RubUP 2.0!</div>';
@@ -1591,7 +1534,7 @@
         const medals = ['🥇', '🥈', '🥉'];
         document.getElementById('leaderboardList').innerHTML = data.leaderboard.map((row, idx) => `
           <div class="lb-row ${row.is_me ? 'me' : ''}">
-            <span>${medals[idx] || ('#' + (idx + 1))} ${row.name}</span>
+            <span>${medals[idx] || ('#' + (idx + 1))} ${esc(row.name)}</span>
             <span>${formatNum(row.wagered)} G</span>
           </div>
         `).join('');
@@ -1600,7 +1543,7 @@
       if (data.withdrawals && data.withdrawals.length) {
         document.getElementById('myWithdrawalsList').innerHTML = data.withdrawals.map(w => `
           <div class="hist-row">
-            <span>#${w.id} • <b>${w.amount} ${w.currency}</b> (${w.tx})</span>
+            <span>#${w.id} • <b>${esc(w.amount)} ${esc(w.currency)}</b> (${esc(w.tx)})</span>
             <span style="color:${w.status === 'paid' ? '#10b981' : '#facc15'}; font-weight:700;">${w.status === 'paid' ? 'Выплачено' : 'В обработке'}</span>
           </div>
         `).join('');
@@ -1609,7 +1552,7 @@
       if (data.history && data.history.length) {
         document.getElementById('myHistoryList').innerHTML = data.history.map(h => `
           <div class="hist-row">
-            <span>${h.game} (${h.bet})</span>
+            <span>${esc(h.game)} (${esc(h.bet)})</span>
             <span style="color:${h.win > 0 ? '#10b981' : '#f43f5e'}; font-weight:700;">${h.win > 0 ? '+' + h.win : '-' + h.bet}</span>
           </div>
         `).join('');
@@ -1625,7 +1568,7 @@
   }
 
   setInterval(() => {
-    if (!isSpinning && !crashRunning && !diceRunning) loadUser();
+    if (!isSpinning && !crashRunning) loadUser();
   }, 3500);
 
   // --- DAILY & REF ---
@@ -1641,7 +1584,7 @@
       });
       const data = await res.json();
       if (!res.ok) return notifyUser(data.detail || 'Бонус пока недоступен');
-      setBalanceUI(data.balance);
+      setBalanceUI(data.balance, data.wagered);
       spawnConfetti();
       playUiTone(780, 'sine', 0.25, 0.08);
       notifyUser(`🎁 Получено +${data.reward} GRAM за День ${data.day}!`);
@@ -1794,90 +1737,6 @@
       notifyUser('Ошибка соединения с сервером');
       isSpinning = false;
       document.getElementById('playBtn').disabled = false;
-    }
-  }
-
-  // --- DICE 2.0 ---
-  function setDiceMode(mode) {
-    if (diceRunning) return;
-    haptic('light');
-    diceMode = mode;
-    document.getElementById('diceModeUnder').classList.toggle('active', mode === 'under');
-    document.getElementById('diceModeOver').classList.toggle('active', mode === 'over');
-    recalcDice();
-  }
-
-  function recalcDice() {
-    const chance = parseFloat(document.getElementById('diceChanceSlider').value) || 50;
-    const bet = parseFloat(document.getElementById('diceBetInp').value) || 0;
-    const mult = (95.0 / chance).toFixed(2);
-    const win = (bet * parseFloat(mult)).toFixed(2);
-    const threshold = diceMode === 'under' ? chance.toFixed(2) : (100 - chance).toFixed(2);
-
-    document.getElementById('diceChanceDisp').innerText = chance + '%';
-    document.getElementById('diceMultDisp').innerText = mult + 'x';
-    document.getElementById('diceWinDisp').innerText = win;
-    document.getElementById('diceModeUnder').innerText = `Меньше < ${chance.toFixed(2)}`;
-    document.getElementById('diceModeOver').innerText = `Больше > ${(100 - chance).toFixed(2)}`;
-    document.getElementById('diceRollSub').innerText = diceMode === 'under'
-      ? `Выпадет меньше ${threshold} для победы`
-      : `Выпадет больше ${threshold} для победы`;
-  }
-
-  async function playDice() {
-    if (diceRunning) return;
-    const bet = parseFloat(document.getElementById('diceBetInp').value);
-    const chance = parseFloat(document.getElementById('diceChanceSlider').value);
-    if (!bet || bet < 0.05) return notifyUser('Минимальная ставка 0.05');
-
-    diceRunning = true;
-    document.getElementById('diceBtn').disabled = true;
-    haptic('medium');
-
-    try {
-      const res = await fetch('/api/dice', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(getAuthPayload({ bet: bet, chance: chance, mode: diceMode }))
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        diceRunning = false;
-        document.getElementById('diceBtn').disabled = false;
-        return notifyUser(data.detail || 'Ошибка');
-      }
-
-      const numEl = document.getElementById('diceRollNum');
-      let ticks = 0;
-      const anim = setInterval(() => {
-        ticks++;
-        numEl.style.color = '#fff';
-        numEl.innerText = (Math.random() * 99.99).toFixed(2);
-        playUiTone(420 + ticks * 25, 'sine', 0.03, 0.03);
-        if (ticks >= 12) {
-          clearInterval(anim);
-          numEl.innerText = data.rolled.toFixed(2);
-          setBalanceUI(data.balance, data.wagered);
-          if (data.win) {
-            numEl.style.color = '#10b981';
-            spawnConfetti();
-            haptic('heavy');
-            playUiTone(780, 'sine', 0.25, 0.08);
-            document.getElementById('diceRollSub').innerText = `Победа! +${data.win_amount.toFixed(2)} GRAM`;
-          } else {
-            numEl.style.color = '#f43f5e';
-            playUiTone(165, 'sawtooth', 0.25, 0.07);
-            document.getElementById('diceRollSub').innerText = 'Не повезло, попробуй ещё';
-          }
-          diceRunning = false;
-          document.getElementById('diceBtn').disabled = false;
-          loadUser();
-        }
-      }, 45);
-    } catch (e) {
-      diceRunning = false;
-      document.getElementById('diceBtn').disabled = false;
-      notifyUser('Ошибка сети');
     }
   }
 
@@ -2085,7 +1944,7 @@
         const data = await res.json();
         if (!res.ok) return notifyUser(data.detail || 'Ошибка');
         minesActive = false;
-        setBalanceUI(data.balance);
+        setBalanceUI(data.balance, data.wagered);
         revealBombs(data.bombs);
         haptic('heavy');
         playUiTone(780, 'sine', 0.25, 0.08);
@@ -2155,7 +2014,7 @@
         document.getElementById('minesCurMult').innerText = data.mult + 'x';
         if (data.finished) {
           minesActive = false;
-          setBalanceUI(data.balance);
+          setBalanceUI(data.balance, data.wagered);
           revealBombs(data.bombs);
           spawnConfetti();
           document.getElementById('minesBtn').innerText = 'Начать игру';
@@ -2239,7 +2098,7 @@
       btn.disabled = false;
       if (!res.ok) return notifyUser(data.detail || 'Ошибка вывода');
 
-      setBalanceUI(data.balance);
+      setBalanceUI(data.balance, data.wagered);
       document.getElementById('wdAmountInp').value = '';
       document.getElementById('wdTxInp').value = '';
       closeModal('withdrawModal');
@@ -2271,7 +2130,7 @@
       const data = await res.json();
       btn.disabled = false;
       if (!res.ok) return notifyUser(data.detail || 'Промокод не найден');
-      setBalanceUI(data.balance);
+      setBalanceUI(data.balance, data.wagered);
       spawnConfetti();
       document.getElementById('promoInp').value = '';
       notifyUser('✅ ' + data.message);
@@ -2282,7 +2141,6 @@
   }
 
   recalc();
-  recalcDice();
   drawCrashScene(1.0, false);
   updateTopupInstruction();
   loadUser();
