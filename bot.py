@@ -58,7 +58,8 @@ BOT_USERNAME = ""
 STRICT_SUB = False
 
 session = AiohttpSession(
-    api=TelegramAPIServer.from_base(OCEANGRAM_API)
+    api=TelegramAPIServer.from_base(OCEANGRAM_API),
+    timeout=20.0,
 )
 bot = Bot(token=BOT_TOKEN, session=session)
 dp = Dispatcher(storage=MemoryStorage())
@@ -104,7 +105,10 @@ async def get_setting(key: str, default: str = "") -> str:
 
 async def check_channel_sub(user_id: int) -> bool:
     try:
-        member = await bot.get_chat_member(chat_id=REQUIRED_CHANNEL, user_id=user_id)
+        member = await asyncio.wait_for(
+            bot.get_chat_member(chat_id=REQUIRED_CHANNEL, user_id=user_id),
+            timeout=4.0,
+        )
         status = getattr(member, "status", "")
         if status in ("member", "administrator", "creator", "restricted"):
             return True
@@ -543,9 +547,12 @@ async def send_welcome_with_app(chat_id: int, user_id: int):
     sig = make_uid_sig(user_id)
     personal_url = f"{WEBAPP_URL}?uid={user_id}&sig={sig}"
     try:
-        await bot.set_chat_menu_button(
-            chat_id=chat_id,
-            menu_button=MenuButtonWebApp(text="RubUP", web_app=WebAppInfo(url=personal_url))
+        await asyncio.wait_for(
+            bot.set_chat_menu_button(
+                chat_id=chat_id,
+                menu_button=MenuButtonWebApp(text="RubUP", web_app=WebAppInfo(url=personal_url))
+            ),
+            timeout=3.0,
         )
     except Exception:
         pass
@@ -1814,8 +1821,7 @@ async def api_invoice(request: Request):
         await db.commit()
 
     try:
-        invoice = await bot.send_invoice(
-            chat_id=uid,
+        invoice_link = await bot.create_invoice_link(
             title=f"Пополнение RubUP — {gram} GRAM",
             description=f"{gram} GRAM за {stars} звёзд ⭐️",
             payload=payload,
@@ -1830,7 +1836,7 @@ async def api_invoice(request: Request):
             await db.commit()
         raise HTTPException(status_code=502, detail="Этот сервер не поддерживает оплату звёздами. Напиши администратору.")
 
-    return {"ok": True, "invoice_link": invoice.invoice_link, "stars": stars, "gram": gram}
+    return {"ok": True, "invoice_link": invoice_link, "stars": stars, "gram": gram}
 
 
 @app.post("/api/daily")
@@ -2193,12 +2199,15 @@ async def main():
     await init_db()
     STRICT_SUB = (await get_setting("strict_sub", "0")) == "1"
     try:
-        me = await bot.get_me()
+        me = await asyncio.wait_for(bot.get_me(), timeout=5.0)
         BOT_USERNAME = me.username or ""
     except Exception as e:
         print(f"[BOT USERNAME] {e}")
     try:
-        await bot.set_chat_menu_button(menu_button=MenuButtonDefault())
+        await asyncio.wait_for(
+            bot.set_chat_menu_button(menu_button=MenuButtonDefault()),
+            timeout=3.0,
+        )
     except Exception:
         pass
     config = uvicorn.Config(app, host="0.0.0.0", port=8000, log_level="info")
