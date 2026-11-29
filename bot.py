@@ -1539,7 +1539,15 @@ async def api_user(request: Request):
 
     async with aiosqlite.connect(DB_PATH) as db:
         async with db.execute("SELECT id, currency, amount, tx_details, status FROM withdrawals WHERE user_id = ? ORDER BY id DESC LIMIT 10", (uid,)) as cur:
-            my_wds = [{"id": r[0], "currency": r[1], "amount": r[2], "tx": r[3], "status": r[4]} for r in await cur.fetchall()]
+            my_wds = [{
+                "id": r[0],
+                "type": "Вывод",
+                "currency": "Stars ⭐️" if r[1] == "STARS" else "GRAM",
+                "amount": r[2],
+                "gram_cost": round(r[2] if r[1] == "GRAM" else r[2] / STARS_PER_GRAM, 2),
+                "tx": r[3],
+                "status": r[4] or "pending",
+            } for r in await cur.fetchall()]
         async with db.execute("SELECT game, bet, mult, win FROM game_history WHERE user_id = ? ORDER BY id DESC LIMIT 15", (uid,)) as cur:
             my_games = [{"game": r[0], "bet": r[1], "mult": r[2], "win": r[3]} for r in await cur.fetchall()]
 
@@ -1793,8 +1801,12 @@ async def api_mines_start(request: Request):
     if not math.isfinite(bet) or bet < 0.05 or bet > 50000 or bombs not in (2, 3, 5, 10, 15, 20):
         raise HTTPException(status_code=400, detail="Неверная ставка или число мин")
 
+    # force=True приходит от клиента после проигрыша/рестарта страницы:
+    # залипшую игру в БД нужно перезаписать, иначе «Начать игру» не работает.
+    force = bool(data.get("force", False))
+
     async with user_locks[uid]:
-        if await load_mines_game(uid):
+        if await load_mines_game(uid) and not force:
             raise HTTPException(status_code=400, detail="У тебя уже есть активная игра в Бомбы")
         u = await ensure_user(uid, user_obj.get("username", ""), fname)
         if bet > u["balance"]:
@@ -1881,6 +1893,18 @@ async def api_mines_cashout(request: Request):
         new_bal, new_wag = await update_balance(uid, win_now)
         await record_game_event(uid, "Бомбы", game["bet"], cur_mult, win_now)
         return {"ok": True, "bombs": bombs_list, "mult": cur_mult, "win_amount": win_now, "balance": new_bal, "wagered": new_wag}
+
+
+@app.post("/api/mines/reset")
+async def api_mines_reset(request: Request):
+    """Сбросить залипшую игру в Бомбах (ставка уже списана при старте, не возвращается)."""
+    check_rate_limit(f"api_{request_ip(request)}", max_calls=120, window=10.0)
+    data = await request.json()
+    user_obj = extract_webapp_user(data)
+    uid = int(user_obj["id"])
+    async with user_locks[uid]:
+        await delete_mines_game(uid)
+    return {"ok": True}
 
 
 async def run_polling_forever():
