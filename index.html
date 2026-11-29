@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>RubUP 2.0</title>
+<title>RubUP</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   :root {
@@ -676,6 +676,20 @@
   .mine-cell.safe { background: rgba(16, 185, 129, 0.25); border-color: var(--green); transform: rotateY(360deg); }
   .mine-cell.boom { background: rgba(244, 63, 94, 0.28); border-color: var(--red); }
   .mine-cell.dim { opacity: 0.42; }
+  .m-reset-btn {
+    display: block;
+    width: 100%;
+    padding: 9px;
+    margin: -2px 0 12px;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 12px;
+    background: rgba(56, 189, 248, 0.08);
+    color: #7dd3fc;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .m-reset-btn:active { transform: scale(0.98); }
 
   /* Top & Bonuses Screen */
   .daily-card {
@@ -827,7 +841,7 @@
     <div class="sub-icon-wrap">🔒</div>
     <div class="sub-title" id="gateTitle">Подпишись на канал</div>
     <div class="sub-desc" id="gateDesc">
-      Чтобы войти в <b>RubUP 2.0</b> и начать играть, подпишись на наш официальный канал <b>@upgraded</b> и нажми кнопку проверки ниже.
+      Чтобы войти в <b>RubUP</b> и начать играть, подпишись на наш официальный канал <b>@upgraded</b> и нажми кнопку проверки ниже.
     </div>
     <a href="https://t.me/upgraded" target="_blank" class="btn-sub-go" id="gateLink" onclick="haptic('light')">📢 Подписаться на @upgraded</a>
     <button class="btn-sub-check" id="btnVerifySub" onclick="recheckSubscription()">✅ Проверить подписку</button>
@@ -845,7 +859,6 @@
 <div class="topbar">
   <div class="brand-wrap" onclick="switchTab('games')">
     <div class="brand">Rub<span class="brand-up">UP</span></div>
-    <span class="v2-tag">2.0</span>
   </div>
   <div class="top-controls">
     <div class="bal-pill" id="topBalPill" onclick="toggleTonPopover(event)">
@@ -877,7 +890,7 @@
     <!-- Баннер обновления 2.0 -->
     <div class="hero-banner" onclick="switchTab('bonuses')">
       <div>
-        <div class="hb-tag">🔥 ОБНОВЛЕНИЕ 2.0</div>
+        <div class="hb-tag">🔥 ИГРАЙ И ВЫИГРЫВАЙ</div>
         <div class="hb-title">Ежедневный бонус<br>и 10% за друзей</div>
         <div class="hb-sub">Забирай награду каждые 24 часа</div>
       </div>
@@ -935,7 +948,7 @@
       <div class="wheel-ticks"></div>
       <div class="wheel-sector-ring" id="wheelSectorRing"></div>
       <div class="wheel-inner-disc">
-        <div class="wheel-center-plus" id="wheelCenterIcon">×2.0</div>
+        <div class="wheel-center-plus" id="wheelCenterIcon">×2</div>
         <div class="wheel-center-label" id="wheelCenterMain">Выберите цель</div>
         <div class="wheel-center-sub" id="wheelCenterSub">= 200 ⭐️</div>
       </div>
@@ -974,7 +987,7 @@
         <div class="pair-card-body">
           <div class="pair-plus-box" style="color:#38bdf8;"><svg width="20" height="20"><use href="#ton-icon"/></svg></div>
           <div style="flex:1; min-width:0;">
-            <div class="pair-text-main" id="targetGramDisplay">2.00</div>
+            <input type="number" id="targetGramInp" class="pair-inp" style="font-size:15px;" value="2.00" step="0.1" min="0.05" placeholder="Хочу получить" oninput="onTargetGram(this.value)">
             <div class="pair-text-sub" id="targetStarsDisplay">= 200 ⭐️</div>
           </div>
         </div>
@@ -991,7 +1004,7 @@
     <div class="slider-control-row">
       <div class="mode-pill-yellow">
         <span>×</span>
-        <input type="number" id="customMultInp" value="2.0" step="0.1" min="1.1" max="20" oninput="onCustomMult(this.value)" style="background:transparent;border:none;color:#131221;font-weight:900;font-size:12px;width:36px;outline:none;">
+        <input type="number" id="customMultInp" value="2.0" step="0.1" min="1.1" max="20" oninput="onCustomMult(this.value)" style="background:transparent;border:none;color:#131221;font-weight:900;font-size:12px;width:62px;outline:none;">
       </div>
       <div class="ton-mini-circle"><svg width="14" height="14" style="color:#38bdf8;"><use href="#ton-icon"/></svg></div>
       <input type="range" id="multSlider" class="rubup-slider" min="1.1" max="20" step="0.1" value="2.0" oninput="onSliderMult(this.value)">
@@ -1062,6 +1075,8 @@
     </div>
 
     <div class="mines-grid" id="minesGrid"></div>
+
+    <button class="m-reset-btn" onclick="resetMines()">🔄 Новая игра / сбросить поле</button>
 
     <div class="mult-bar" style="grid-template-columns: repeat(4, 1fr);">
       <button class="m-chip active" onclick="setBombs(3, this)">3 бомбы</button>
@@ -1190,7 +1205,7 @@
 <div class="modal" id="withdrawModal">
   <div class="modal-sheet">
     <div class="m-title">Вывод средств</div>
-    <div class="m-sub">Выбери валюту (1 GRAM = 100 Stars ⭐️):</div>
+    <div class="m-sub">Тип вывода (1 GRAM = 100 Stars ⭐️):</div>
     <div class="curr-switch">
       <div class="curr-btn active" id="curr-GRAM" onclick="setWdCurr('GRAM')">Вывод в GRAM</div>
       <div class="curr-btn" id="curr-STARS" onclick="setWdCurr('STARS')">Вывод в Stars</div>
@@ -1339,7 +1354,7 @@
     if (!gate) return;
     document.getElementById('gateTitle').innerText = 'Открой через /start';
     document.getElementById('gateDesc').innerHTML =
-      'Чтобы зайти в свой личный аккаунт <b>RubUP 2.0</b>, перейди в чат с ботом, отправь <b>/start</b> и нажми кнопку <b>«🚀 Открыть RubUP»</b>.';
+      'Чтобы зайти в свой личный аккаунт <b>RubUP</b>, перейди в чат с ботом, отправь <b>/start</b> и нажми кнопку <b>«🚀 Открыть RubUP»</b>.';
     document.getElementById('gateLink').style.display = 'none';
     document.getElementById('btnVerifySub').innerText = '🔄 Проверить вход';
     gate.style.display = 'flex';
@@ -1350,7 +1365,7 @@
     if (!gate) return;
     document.getElementById('gateTitle').innerText = 'Подпишись на канал';
     document.getElementById('gateDesc').innerHTML =
-      'Чтобы войти в <b>RubUP 2.0</b> и начать играть, подпишись на наш официальный канал <b>@upgraded</b> и нажми кнопку проверки ниже.';
+      'Чтобы войти в <b>RubUP</b> и начать играть, подпишись на наш официальный канал <b>@upgraded</b> и нажми кнопку проверки ниже.';
     document.getElementById('gateLink').style.display = 'block';
     document.getElementById('btnVerifySub').innerText = '✅ Проверить подписку';
     gate.style.display = show ? 'flex' : 'none';
@@ -1500,7 +1515,7 @@
           <div class="live-chip">${esc(item.name)} • ${esc(item.game)} (×${esc(item.mult)}) <b>+${esc(item.win)} G</b></div>
         `).join('');
       } else {
-        document.getElementById('liveTicker').innerHTML = '<div class="live-chip">Сделай первый крупный выигрыш в RubUP 2.0!</div>';
+        document.getElementById('liveTicker').innerHTML = '<div class="live-chip">Сделай первый крупный выигрыш в RubUP!</div>';
       }
 
       // Daily bonus
@@ -1541,10 +1556,12 @@
       }
 
       if (data.withdrawals && data.withdrawals.length) {
+        const stLabel = s => s === 'paid' ? 'Выплачено' : s === 'rejected' ? 'Отклонено' : 'В обработке';
+        const stColor = s => s === 'paid' ? '#10b981' : s === 'rejected' ? '#f43f5e' : '#facc15';
         document.getElementById('myWithdrawalsList').innerHTML = data.withdrawals.map(w => `
           <div class="hist-row">
-            <span>#${w.id} • <b>${esc(w.amount)} ${esc(w.currency)}</b> (${esc(w.tx)})</span>
-            <span style="color:${w.status === 'paid' ? '#10b981' : '#facc15'}; font-weight:700;">${w.status === 'paid' ? 'Выплачено' : 'В обработке'}</span>
+            <span>#${w.id} • ${esc(w.type || 'Вывод')} <b>${esc(w.amount)} ${esc(w.currency)}</b>${w.gram_cost !== undefined ? ` (≈${w.gram_cost} GRAM)` : ''}<br><small style="color:#64748b;">${esc(w.tx)}</small></span>
+            <span style="color:${stColor(w.status)}; font-weight:700;">${stLabel(w.status)}</span>
           </div>
         `).join('');
       }
@@ -1635,6 +1652,20 @@
     recalc();
   }
 
+  // Пользователь вводит конкретную сумму, которую хочет получить
+  function onTargetGram(val) {
+    if (isSpinning) return;
+    const target = parseFloat(val) || 0;
+    const bet = parseFloat(document.getElementById('betInput').value) || 0;
+    if (target <= 0 || bet <= 0) return;
+    const m = Math.min(20, Math.max(1.1, Math.round((target / bet) * 100) / 100));
+    currentMult = m;
+    document.getElementById('customMultInp').value = m.toFixed(2);
+    document.getElementById('multSlider').value = m.toFixed(2);
+    document.querySelectorAll('#scr-upgrade .u-chip').forEach(b => b.classList.remove('active'));
+    recalc();
+  }
+
   function getVisualChance() {
     return Math.min(95, (100 / currentMult) * 0.95);
   }
@@ -1648,7 +1679,8 @@
 
     document.getElementById('chanceVal').innerText = chance.toFixed(1) + ' %';
     document.getElementById('betStarsSub').innerText = `= ${formatNum(betStars)} ⭐️`;
-    document.getElementById('targetGramDisplay').innerText = `${winSum}`;
+    const targetInp = document.getElementById('targetGramInp');
+    if (targetInp && document.activeElement !== targetInp) targetInp.value = winSum;
     document.getElementById('targetStarsDisplay').innerText = `= ${formatNum(winStars)} ⭐️`;
 
     document.getElementById('wheelCenterIcon').innerText = '×' + currentMult.toFixed(1);
@@ -1933,8 +1965,36 @@
     if (btn) btn.classList.add('active');
   }
 
-  async function handleMinesBtn() {
+  function resetMinesUI() {
+    minesActive = false;
+    buildMinesGrid();
+    document.getElementById('minesCurMult').innerText = '1.00x';
+    document.getElementById('minesNextMult').innerText = '1.14x';
+    document.getElementById('minesBtn').innerText = 'Начать игру';
+    document.getElementById('minesBtn').disabled = false;
+  }
+
+  async function resetMines() {
     if (minesActive) {
+      notifyUser('Сначала забери выигрыш — иначе ставка сгорит.');
+      return;
+    }
+    haptic('light');
+    try {
+      await fetch('/api/mines/reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(getAuthPayload())
+      });
+    } catch (e) {}
+    resetMinesUI();
+    notifyUser('Поле очищено. Можно начать новую игру.');
+  }
+
+  async function handleMinesBtn() {
+    const btn = document.getElementById('minesBtn');
+    if (minesActive) {
+      btn.disabled = true;
       try {
         const res = await fetch('/api/mines/cashout', {
           method: 'POST',
@@ -1949,21 +2009,28 @@
         haptic('heavy');
         playUiTone(780, 'sine', 0.25, 0.08);
         spawnConfetti();
-        document.getElementById('minesBtn').innerText = 'Начать игру';
+        btn.innerText = 'Начать игру';
+        btn.disabled = false;
         notifyUser(`Выигрыш: +${data.win_amount.toFixed(2)} (${formatNum(Math.round(data.win_amount * STARS_PER_GRAM))} ⭐️)!`);
         loadUser();
-      } catch (e) {}
+      } catch (e) {
+        notifyUser('Ошибка сети');
+      } finally {
+        btn.disabled = false;
+      }
       return;
     }
 
     const bet = parseFloat(document.getElementById('minesBetInp').value);
     if (!bet || bet < 0.05) return notifyUser('Минимальная ставка 0.05');
 
+    btn.disabled = true;
     try {
       const res = await fetch('/api/mines/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(getAuthPayload({ bet: bet, bombs: minesBombs }))
+        // force перезаписывает залипшую игру после проигрыша/перезагрузки
+        body: JSON.stringify(getAuthPayload({ bet: bet, bombs: minesBombs, force: true }))
       });
       if (res.status === 401) { showAuthGate(); return; }
       if (res.status === 403) { showSubGate(true); return; }
@@ -1977,9 +2044,11 @@
       setBalanceUI(data.balance, data.wagered);
       document.getElementById('minesCurMult').innerText = '1.00x';
       document.getElementById('minesNextMult').innerText = data.next_mult + 'x';
-      document.getElementById('minesBtn').innerText = 'Забрать (открой ячейку)';
+      btn.innerText = 'Забрать (открой ячейку)';
     } catch (e) {
       notifyUser('Ошибка сети');
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -1995,7 +2064,7 @@
         body: JSON.stringify(getAuthPayload({ cell: idx }))
       });
       const data = await res.json();
-      if (!res.ok) return;
+      if (!res.ok) return notifyUser(data.detail || 'Ошибка');
 
       if (data.boom) {
         minesActive = false;
@@ -2004,7 +2073,12 @@
         revealBombs(data.bombs);
         haptic('heavy');
         playUiTone(150, 'sawtooth', 0.3, 0.08);
+        setBalanceUI(data.balance, data.wagered);
+        document.getElementById('minesCurMult').innerText = '0.00x';
+        document.getElementById('minesNextMult').innerText = '—';
         document.getElementById('minesBtn').innerText = 'Начать игру';
+        document.getElementById('minesBtn').disabled = false;
+        notifyUser('💥 Бомба! Ставка проиграна. Нажми «Начать игру» ещё раз.');
         loadUser();
       } else {
         cell.classList.add('safe');
@@ -2018,6 +2092,8 @@
           revealBombs(data.bombs);
           spawnConfetti();
           document.getElementById('minesBtn').innerText = 'Начать игру';
+          document.getElementById('minesBtn').disabled = false;
+          document.getElementById('minesNextMult').innerText = '—';
           notifyUser(`Поле пройдено! +${data.win_amount} (${formatNum(Math.round(data.win_amount * STARS_PER_GRAM))} ⭐️)`);
           loadUser();
         } else {
@@ -2048,6 +2124,7 @@
   function openWithdraw() {
     haptic('light');
     hideTonPopover();
+    setWdCurr('GRAM'); // не оставляем прошлый тип вывода
     document.getElementById('withdrawModal').style.display = 'flex';
   }
   function closeModal(id) {
